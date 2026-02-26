@@ -1,38 +1,214 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { eq, and, or, desc, asc } from "drizzle-orm";
+import {
+  users, organizations, posts, comments, events, messages, donations,
+  type User, type InsertUser,
+  type Organization, type InsertOrganization,
+  type Post, type InsertPost,
+  type Comment, type InsertComment,
+  type Event, type InsertEvent,
+  type Message, type InsertMessage,
+  type Donation, type InsertDonation,
+} from "@shared/schema";
+import { sql } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: string, data: Partial<User>): Promise<User | undefined>;
+  getUsersByOrganization(orgId: string): Promise<User[]>;
+
+  getOrganization(id: string): Promise<Organization | undefined>;
+  getOrganizationBySlug(slug: string): Promise<Organization | undefined>;
+  createOrganization(org: InsertOrganization): Promise<Organization>;
+  getAllOrganizations(): Promise<Organization[]>;
+
+  getPostsByOrganization(orgId: string): Promise<Post[]>;
+  createPost(post: InsertPost): Promise<Post>;
+  toggleLike(postId: string, userId: string): Promise<Post | undefined>;
+
+  getCommentsByPost(postId: string): Promise<Comment[]>;
+  createComment(comment: InsertComment): Promise<Comment>;
+
+  getEventsByOrganization(orgId: string): Promise<Event[]>;
+  createEvent(event: InsertEvent): Promise<Event>;
+  toggleAttendee(eventId: string, userId: string): Promise<Event | undefined>;
+
+  getMessagesBetweenUsers(userId1: string, userId2: string): Promise<Message[]>;
+  getConversations(userId: string): Promise<{ user: User; lastMessage: Message; unreadCount: number }[]>;
+  createMessage(message: InsertMessage): Promise<Message>;
+  markMessagesAsRead(senderId: string, receiverId: string): Promise<void>;
+
+  getDonationsByOrganization(orgId: string): Promise<Donation[]>;
+  createDonation(donation: InsertDonation): Promise<Donation>;
+  getDonationsByUser(userId: string): Promise<Donation[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db.insert(users).values(insertUser).returning();
     return user;
+  }
+
+  async updateUser(id: string, data: Partial<User>): Promise<User | undefined> {
+    const [user] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return user;
+  }
+
+  async getUsersByOrganization(orgId: string): Promise<User[]> {
+    return db.select().from(users).where(eq(users.organizationId, orgId));
+  }
+
+  async getOrganization(id: string): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, id));
+    return org;
+  }
+
+  async getOrganizationBySlug(slug: string): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.slug, slug));
+    return org;
+  }
+
+  async createOrganization(org: InsertOrganization): Promise<Organization> {
+    const [result] = await db.insert(organizations).values(org).returning();
+    return result;
+  }
+
+  async getAllOrganizations(): Promise<Organization[]> {
+    return db.select().from(organizations);
+  }
+
+  async getPostsByOrganization(orgId: string): Promise<Post[]> {
+    return db.select().from(posts).where(eq(posts.organizationId, orgId)).orderBy(desc(posts.createdAt));
+  }
+
+  async createPost(post: InsertPost): Promise<Post> {
+    const [result] = await db.insert(posts).values(post).returning();
+    return result;
+  }
+
+  async toggleLike(postId: string, userId: string): Promise<Post | undefined> {
+    const [post] = await db.select().from(posts).where(eq(posts.id, postId));
+    if (!post) return undefined;
+    const currentLikes = post.likes || [];
+    const newLikes = currentLikes.includes(userId)
+      ? currentLikes.filter(id => id !== userId)
+      : [...currentLikes, userId];
+    const [updated] = await db.update(posts).set({ likes: newLikes }).where(eq(posts.id, postId)).returning();
+    return updated;
+  }
+
+  async getCommentsByPost(postId: string): Promise<Comment[]> {
+    return db.select().from(comments).where(eq(comments.postId, postId)).orderBy(asc(comments.createdAt));
+  }
+
+  async createComment(comment: InsertComment): Promise<Comment> {
+    const [result] = await db.insert(comments).values(comment).returning();
+    return result;
+  }
+
+  async getEventsByOrganization(orgId: string): Promise<Event[]> {
+    return db.select().from(events).where(eq(events.organizationId, orgId)).orderBy(asc(events.date));
+  }
+
+  async createEvent(event: InsertEvent): Promise<Event> {
+    const [result] = await db.insert(events).values(event).returning();
+    return result;
+  }
+
+  async toggleAttendee(eventId: string, userId: string): Promise<Event | undefined> {
+    const [event] = await db.select().from(events).where(eq(events.id, eventId));
+    if (!event) return undefined;
+    const currentAttendees = event.attendees || [];
+    const newAttendees = currentAttendees.includes(userId)
+      ? currentAttendees.filter(id => id !== userId)
+      : [...currentAttendees, userId];
+    const [updated] = await db.update(events).set({ attendees: newAttendees }).where(eq(events.id, eventId)).returning();
+    return updated;
+  }
+
+  async getMessagesBetweenUsers(userId1: string, userId2: string): Promise<Message[]> {
+    return db.select().from(messages).where(
+      or(
+        and(eq(messages.senderId, userId1), eq(messages.receiverId, userId2)),
+        and(eq(messages.senderId, userId2), eq(messages.receiverId, userId1))
+      )
+    ).orderBy(asc(messages.createdAt));
+  }
+
+  async getConversations(userId: string): Promise<{ user: User; lastMessage: Message; unreadCount: number }[]> {
+    const allMessages = await db.select().from(messages).where(
+      or(eq(messages.senderId, userId), eq(messages.receiverId, userId))
+    ).orderBy(desc(messages.createdAt));
+
+    const conversationMap = new Map<string, Message>();
+    const unreadCounts = new Map<string, number>();
+
+    for (const msg of allMessages) {
+      const otherId = msg.senderId === userId ? msg.receiverId : msg.senderId;
+      if (!conversationMap.has(otherId)) {
+        conversationMap.set(otherId, msg);
+      }
+      if (msg.receiverId === userId && !msg.read) {
+        unreadCounts.set(otherId, (unreadCounts.get(otherId) || 0) + 1);
+      }
+    }
+
+    const results = [];
+    for (const [otherId, lastMessage] of conversationMap) {
+      const user = await this.getUser(otherId);
+      if (user) {
+        results.push({
+          user,
+          lastMessage,
+          unreadCount: unreadCounts.get(otherId) || 0,
+        });
+      }
+    }
+
+    return results;
+  }
+
+  async createMessage(message: InsertMessage): Promise<Message> {
+    const [result] = await db.insert(messages).values(message).returning();
+    return result;
+  }
+
+  async markMessagesAsRead(senderId: string, receiverId: string): Promise<void> {
+    await db.update(messages).set({ read: true }).where(
+      and(eq(messages.senderId, senderId), eq(messages.receiverId, receiverId))
+    );
+  }
+
+  async getDonationsByOrganization(orgId: string): Promise<Donation[]> {
+    return db.select().from(donations).where(eq(donations.organizationId, orgId)).orderBy(desc(donations.createdAt));
+  }
+
+  async createDonation(donation: InsertDonation): Promise<Donation> {
+    const [result] = await db.insert(donations).values(donation).returning();
+    return result;
+  }
+
+  async getDonationsByUser(userId: string): Promise<Donation[]> {
+    return db.select().from(donations).where(eq(donations.donorId, userId)).orderBy(desc(donations.createdAt));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

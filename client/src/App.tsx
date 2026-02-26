@@ -1,28 +1,119 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/app-sidebar";
+import { ThemeProvider, useTheme } from "@/components/theme-provider";
+import { useAuth } from "@/hooks/use-auth";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Moon, Sun } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import NotFound from "@/pages/not-found";
+import LandingPage from "@/pages/landing";
+import LoginPage from "@/pages/login";
+import RegisterPage from "@/pages/register";
+import FeedPage from "@/pages/feed";
+import MembersPage from "@/pages/members";
+import EventsPage from "@/pages/events";
+import MessagesPage from "@/pages/messages";
+import GivingPage from "@/pages/giving";
+import ProfilePage from "@/pages/profile";
 
-function Router() {
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
   return (
-    <Switch>
-      {/* Add pages below */}
-      {/* <Route path="/" component={Home}/> */}
-      {/* Fallback to 404 */}
-      <Route component={NotFound} />
-    </Switch>
+    <Button size="icon" variant="ghost" onClick={toggleTheme} data-testid="button-header-theme">
+      {theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+    </Button>
   );
+}
+
+function AuthenticatedLayout() {
+  return (
+    <SidebarProvider>
+      <div className="flex h-screen w-full">
+        <AppSidebar />
+        <div className="flex flex-col flex-1 min-w-0">
+          <header className="flex items-center justify-between gap-1 p-2 border-b h-[57px] flex-shrink-0">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <ThemeToggle />
+          </header>
+          <main className="flex-1 overflow-auto">
+            <Switch>
+              <Route path="/feed" component={FeedPage} />
+              <Route path="/members" component={MembersPage} />
+              <Route path="/events" component={EventsPage} />
+              <Route path="/messages" component={MessagesPage} />
+              <Route path="/giving" component={GivingPage} />
+              <Route path="/profile/:id" component={ProfilePage} />
+              <Route path="/profile" component={ProfilePage} />
+              <Route path="/">
+                <Redirect to="/feed" />
+              </Route>
+              <Route component={NotFound} />
+            </Switch>
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}
+
+function AppRouter() {
+  const { user, isLoading, isAuthenticated } = useAuth();
+  const [location] = useLocation();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="space-y-4 text-center">
+          <div className="w-12 h-12 rounded-md bg-primary flex items-center justify-center mx-auto">
+            <span className="text-primary-foreground font-bold">LC</span>
+          </div>
+          <Skeleton className="h-4 w-32 mx-auto" />
+        </div>
+      </div>
+    );
+  }
+
+  const publicRoutes = ["/", "/login", "/register"];
+  const isPublicRoute = publicRoutes.includes(location);
+
+  if (!isAuthenticated && !isPublicRoute) {
+    return <Redirect to="/login" />;
+  }
+
+  if (isAuthenticated && isPublicRoute) {
+    return <Redirect to="/feed" />;
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <Switch>
+        <Route path="/" component={LandingPage} />
+        <Route path="/login" component={LoginPage} />
+        <Route path="/register" component={RegisterPage} />
+        <Route>
+          <Redirect to="/login" />
+        </Route>
+      </Switch>
+    );
+  }
+
+  return <AuthenticatedLayout />;
 }
 
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <Toaster />
+          <AppRouter />
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

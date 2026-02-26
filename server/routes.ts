@@ -1,16 +1,162 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth } from "./auth";
+import { seedDatabase } from "./seed";
+import { z } from "zod";
+
+function requireAuth(req: any, res: any, next: any) {
+  if (!req.isAuthenticated()) return res.status(401).json({ message: "Not authenticated" });
+  next();
+}
+
+const ALLOWED_USER_UPDATE_FIELDS = [
+  "firstName", "lastName", "bio", "title", "major", "graduationYear",
+  "pronouns", "location", "isMentorAvailable", "avatar", "experience", "socials",
+] as const;
+
+function pickAllowedFields(body: any) {
+  const result: any = {};
+  for (const key of ALLOWED_USER_UPDATE_FIELDS) {
+    if (key in body) result[key] = body[key];
+  }
+  return result;
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  setupAuth(app);
+  await seedDatabase();
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/organizations", async (_req, res) => {
+    const orgs = await storage.getAllOrganizations();
+    res.json(orgs);
+  });
+
+  app.get("/api/organizations/:id", async (req, res) => {
+    const org = await storage.getOrganization(req.params.id);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    res.json(org);
+  });
+
+  app.get("/api/organizations/:orgId/members", async (req, res) => {
+    const members = await storage.getUsersByOrganization(req.params.orgId);
+    const safeMembers = members.map(({ password, ...m }) => m);
+    res.json(safeMembers);
+  });
+
+  app.get("/api/users/:id", async (req, res) => {
+    const user = await storage.getUser(req.params.id);
+    if (!user) return res.status(404).json({ message: "User not found" });
+    const { password, ...safeUser } = user;
+    res.json(safeUser);
+  });
+
+  app.patch("/api/users/:id", requireAuth, async (req, res) => {
+    if (req.user!.id !== req.params.id) return res.status(403).json({ message: "Forbidden" });
+    const allowedData = pickAllowedFields(req.body);
+    if (Object.keys(allowedData).length === 0) return res.status(400).json({ message: "No valid fields to update" });
+    const updated = await storage.updateUser(req.params.id, allowedData);
+    if (!updated) return res.status(404).json({ message: "User not found" });
+    const { password, ...safeUser } = updated;
+    res.json(safeUser);
+  });
+
+  app.get("/api/organizations/:orgId/posts", async (req, res) => {
+    const postsData = await storage.getPostsByOrganization(req.params.orgId);
+    res.json(postsData);
+  });
+
+  app.post("/api/posts", requireAuth, async (req, res) => {
+    const { content, topic, organizationId } = req.body;
+    if (!content || !organizationId) return res.status(400).json({ message: "Content and organizationId are required" });
+    const post = await storage.createPost({
+      content,
+      topic: topic || "main",
+      organizationId,
+      authorId: req.user!.id,
+    });
+    res.status(201).json(post);
+  });
+
+  app.post("/api/posts/:id/like", requireAuth, async (req, res) => {
+    const post = await storage.toggleLike(req.params.id, req.user!.id);
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    res.json(post);
+  });
+
+  app.get("/api/posts/:postId/comments", async (req, res) => {
+    const commentsData = await storage.getCommentsByPost(req.params.postId);
+    res.json(commentsData);
+  });
+
+  app.post("/api/comments", requireAuth, async (req, res) => {
+    const comment = await storage.createComment({
+      ...req.body,
+      authorId: req.user!.id,
+    });
+    res.status(201).json(comment);
+  });
+
+  app.get("/api/organizations/:orgId/events", async (req, res) => {
+    const eventsData = await storage.getEventsByOrganization(req.params.orgId);
+    res.json(eventsData);
+  });
+
+  app.post("/api/events", requireAuth, async (req, res) => {
+    const event = await storage.createEvent({
+      ...req.body,
+      hostId: req.user!.id,
+    });
+    res.status(201).json(event);
+  });
+
+  app.post("/api/events/:id/attend", requireAuth, async (req, res) => {
+    const event = await storage.toggleAttendee(req.params.id, req.user!.id);
+    if (!event) return res.status(404).json({ message: "Event not found" });
+    res.json(event);
+  });
+
+  app.get("/api/messages/conversations", requireAuth, async (req, res) => {
+    const conversations = await storage.getConversations(req.user!.id);
+    const safe = conversations.map(c => ({
+      ...c,
+      user: (() => { const { password, ...u } = c.user; return u; })(),
+    }));
+    res.json(safe);
+  });
+
+  app.get("/api/messages/:userId", requireAuth, async (req, res) => {
+    const msgs = await storage.getMessagesBetweenUsers(req.user!.id, req.params.userId);
+    await storage.markMessagesAsRead(req.params.userId, req.user!.id);
+    res.json(msgs);
+  });
+
+  app.post("/api/messages", requireAuth, async (req, res) => {
+    const { receiverId, content } = req.body;
+    if (!receiverId || !content) return res.status(400).json({ message: "receiverId and content are required" });
+    const message = await storage.createMessage({
+      receiverId,
+      content,
+      senderId: req.user!.id,
+    });
+    res.status(201).json(message);
+  });
+
+  app.get("/api/organizations/:orgId/donations", async (req, res) => {
+    const donationsData = await storage.getDonationsByOrganization(req.params.orgId);
+    res.json(donationsData);
+  });
+
+  app.post("/api/donations", requireAuth, async (req, res) => {
+    const donation = await storage.createDonation({
+      ...req.body,
+      donorId: req.user!.id,
+    });
+    res.status(201).json(donation);
+  });
 
   return httpServer;
 }

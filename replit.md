@@ -1,0 +1,69 @@
+# Legacy Connect
+
+A white-label, multi-tenant networking platform for collegiate organizations. Provides a private, LinkedIn-style community with alumni engagement and fundraising tools.
+
+## Architecture
+
+- **Frontend**: React + TypeScript + Vite + Tailwind CSS + shadcn/ui + wouter (routing) + TanStack Query
+- **Backend**: Express.js + TypeScript
+- **Database**: PostgreSQL with Drizzle ORM
+- **Auth**: Passport.js with local strategy, session-based with connect-pg-simple
+
+## Project Structure
+
+```
+client/src/
+  App.tsx              - Main app with routing and auth gating
+  components/
+    app-sidebar.tsx    - Navigation sidebar
+    theme-provider.tsx - Dark/light theme provider
+    ui/                - shadcn component library
+  hooks/
+    use-auth.ts        - Authentication hooks (login/register/logout)
+  pages/
+    landing.tsx        - Public landing page with features & pricing
+    login.tsx          - Login form
+    register.tsx       - Registration form
+    feed.tsx           - Threads/social feed with posts, likes, comments
+    members.tsx        - Member directory with search/filter
+    events.tsx         - Events with RSVP and creation
+    messages.tsx       - Direct messaging
+    giving.tsx         - Donation/giving page
+    profile.tsx        - User profiles with edit capability
+server/
+  index.ts             - Express app setup
+  auth.ts              - Passport auth config
+  db.ts                - Database connection
+  routes.ts            - API route handlers
+  seed.ts              - Database seeding
+  storage.ts           - Data access layer
+shared/
+  schema.ts            - Drizzle schema definitions
+```
+
+## Database Schema
+
+- **organizations** - Multi-tenant org records with branding
+- **users** - User accounts with profiles, experience, socials
+- **posts** - Feed posts with topics, likes
+- **comments** - Post comments
+- **events** - Events with RSVP tracking
+- **messages** - Direct messages between users
+- **donations** - Giving/donation records
+
+## Key Features
+
+1. **Multi-tenant**: Organizations with custom branding
+2. **Auth**: Session-based login/register
+3. **Threads Feed**: Social wall with topics, likes, comments
+4. **Member Directory**: Search, filter by status, grid/list view
+5. **Events**: Create events, RSVP, virtual meeting support
+6. **Direct Messages**: Real-time messaging between members
+7. **Giving Page**: Donations with recurring support, analytics
+8. **Pro Profiles**: Work history, mentorship toggle, social links
+9. **Dark Mode**: Full theme toggle support
+
+## Demo Credentials
+
+- Username: `jthompson`, Password: `password123`
+- Other seeded users: `mwilliams`, `dchen`, `arobinson`, `mgarcia` (all use `password123`)

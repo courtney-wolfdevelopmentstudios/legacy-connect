@@ -1,0 +1,287 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Heart, MessageCircle, Send, Image as ImageIcon } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Post, User } from "@shared/schema";
+import { formatDistanceToNow } from "date-fns";
+
+const topics = [
+  { value: "main", label: "All Posts" },
+  { value: "announcements", label: "Announcements" },
+  { value: "help-needed", label: "Help Needed" },
+  { value: "shout-out", label: "Shout Outs" },
+];
+
+function PostCard({ post, members }: { post: Post; members: User[] }) {
+  const { user } = useAuth();
+  const author = members.find((m) => m.id === post.authorId);
+  const isLiked = post.likes?.includes(user?.id || "");
+  const [showComments, setShowComments] = useState(false);
+  const [commentText, setCommentText] = useState("");
+
+  const { data: comments } = useQuery({
+    queryKey: ["/api/posts", post.id, "comments"],
+    enabled: showComments,
+  });
+
+  const likeMutation = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/posts/${post.id}/like`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
+      if (user?.organizationId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/organizations", user.organizationId, "posts"] });
+      }
+    },
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: (content: string) => apiRequest("POST", "/api/comments", { postId: post.id, content }),
+    onSuccess: () => {
+      setCommentText("");
+      queryClient.invalidateQueries({ queryKey: ["/api/posts", post.id, "comments"] });
+    },
+  });
+
+  const initials = author ? `${author.firstName?.[0] || ""}${author.lastName?.[0] || ""}` : "??";
+
+  return (
+    <Card data-testid={`card-post-${post.id}`}>
+      <CardHeader className="pb-3">
+        <div className="flex items-center gap-3">
+          <Avatar className="h-10 w-10">
+            <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">{initials}</AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="font-semibold text-sm" data-testid={`text-post-author-${post.id}`}>
+                {author ? `${author.firstName} ${author.lastName}` : "Unknown User"}
+              </p>
+              {author?.title && (
+                <Badge variant="secondary" className="text-xs">{author.title}</Badge>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {formatDistanceToNow(new Date(post.createdAt), { addSuffix: true })}
+            </p>
+          </div>
+          <Badge variant="outline" className="text-xs capitalize">{post.topic}</Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm leading-relaxed whitespace-pre-wrap" data-testid={`text-post-content-${post.id}`}>
+          {post.content}
+        </p>
+        <div className="flex items-center gap-4 pt-2 border-t">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => likeMutation.mutate()}
+            className={isLiked ? "text-destructive" : ""}
+            data-testid={`button-like-${post.id}`}
+          >
+            <Heart className={`w-4 h-4 mr-1 ${isLiked ? "fill-current" : ""}`} />
+            {post.likes?.length || 0}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowComments(!showComments)}
+            data-testid={`button-comments-${post.id}`}
+          >
+            <MessageCircle className="w-4 h-4 mr-1" />
+            Comments
+          </Button>
+        </div>
+        {showComments && (
+          <div className="space-y-3 pt-2">
+            {(comments as any[])?.map((c: any) => {
+              const cAuthor = members.find((m) => m.id === c.authorId);
+              return (
+                <div key={c.id} className="flex gap-2 pl-2">
+                  <Avatar className="h-7 w-7">
+                    <AvatarFallback className="bg-muted text-xs">
+                      {cAuthor ? `${cAuthor.firstName?.[0]}${cAuthor.lastName?.[0]}` : "?"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 bg-muted rounded-md p-2">
+                    <p className="text-xs font-medium">
+                      {cAuthor ? `${cAuthor.firstName} ${cAuthor.lastName}` : "Unknown"}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{c.content}</p>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="flex gap-2 pl-2">
+              <Textarea
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="Write a comment..."
+                className="text-sm min-h-[60px]"
+                data-testid={`input-comment-${post.id}`}
+              />
+              <Button
+                size="icon"
+                variant="ghost"
+                disabled={!commentText.trim() || commentMutation.isPending}
+                onClick={() => commentMutation.mutate(commentText)}
+                data-testid={`button-send-comment-${post.id}`}
+              >
+                <Send className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function FeedPage() {
+  const { user } = useAuth();
+  const [newPost, setNewPost] = useState("");
+  const [selectedTopic, setSelectedTopic] = useState("main");
+  const [filterTopic, setFilterTopic] = useState("main");
+
+  const orgId = user?.organizationId;
+
+  const { data: postsData, isLoading: postsLoading } = useQuery<Post[]>({
+    queryKey: ["/api/organizations", orgId, "posts"],
+    enabled: !!orgId,
+  });
+
+  const { data: members = [] } = useQuery<User[]>({
+    queryKey: ["/api/organizations", orgId, "members"],
+    enabled: !!orgId,
+  });
+
+  const createPost = useMutation({
+    mutationFn: (data: { content: string; topic: string; organizationId: string }) =>
+      apiRequest("POST", "/api/posts", data),
+    onSuccess: () => {
+      setNewPost("");
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "posts"] });
+    },
+  });
+
+  const filteredPosts = (postsData || []).filter(
+    (p) => filterTopic === "main" || p.topic === filterTopic
+  );
+
+  if (!orgId) {
+    return (
+      <div className="max-w-2xl mx-auto p-6 text-center">
+        <h2 className="text-xl font-semibold mb-2">No Organization</h2>
+        <p className="text-muted-foreground">Please join an organization to see the feed.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold" data-testid="text-feed-title">Threads</h1>
+        <p className="text-muted-foreground text-sm">Stay connected with your community</p>
+      </div>
+
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div className="flex gap-3">
+            <Avatar className="h-10 w-10">
+              <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
+                {user ? `${user.firstName?.[0]}${user.lastName?.[0]}` : ""}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1 space-y-2">
+              <Textarea
+                value={newPost}
+                onChange={(e) => setNewPost(e.target.value)}
+                placeholder="Share an update with your community..."
+                className="min-h-[80px] resize-none"
+                data-testid="input-new-post"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-2 flex-wrap">
+                  {topics.slice(1).map((t) => (
+                    <Badge
+                      key={t.value}
+                      variant={selectedTopic === t.value ? "default" : "outline"}
+                      className="cursor-pointer text-xs"
+                      onClick={() => setSelectedTopic(t.value)}
+                      data-testid={`badge-topic-${t.value}`}
+                    >
+                      {t.label}
+                    </Badge>
+                  ))}
+                </div>
+                <Button
+                  size="sm"
+                  disabled={!newPost.trim() || createPost.isPending}
+                  onClick={() =>
+                    createPost.mutate({
+                      content: newPost,
+                      topic: selectedTopic,
+                      organizationId: orgId,
+                    })
+                  }
+                  data-testid="button-create-post"
+                >
+                  Post
+                </Button>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Tabs value={filterTopic} onValueChange={setFilterTopic}>
+        <TabsList className="w-full">
+          {topics.map((t) => (
+            <TabsTrigger key={t.value} value={t.value} className="flex-1 text-xs" data-testid={`tab-${t.value}`}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
+      {postsLoading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map((i) => (
+            <Card key={i}>
+              <CardContent className="p-6 space-y-3">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-10 w-10 rounded-full" />
+                  <div className="space-y-1">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                </div>
+                <Skeleton className="h-16 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : filteredPosts.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center">
+            <p className="text-muted-foreground" data-testid="text-no-posts">No posts yet. Be the first to share!</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {filteredPosts.map((post) => (
+            <PostCard key={post.id} post={post} members={members as User[]} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

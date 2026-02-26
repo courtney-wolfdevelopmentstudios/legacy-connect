@@ -1,0 +1,324 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useParams } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Separator } from "@/components/ui/separator";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import {
+  MapPin, GraduationCap, Briefcase, Mail, Linkedin, Github,
+  Twitter, Instagram, Edit, UserCheck, Calendar, Building
+} from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Link } from "wouter";
+import type { User } from "@shared/schema";
+
+const editSchema = z.object({
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  bio: z.string().optional(),
+  title: z.string().optional(),
+  major: z.string().optional(),
+  graduationYear: z.number().optional(),
+  pronouns: z.string().optional(),
+  location: z.string().optional(),
+  isMentorAvailable: z.boolean(),
+});
+
+function SocialLink({ icon: Icon, href, label }: { icon: any; href?: string; label: string }) {
+  if (!href) return null;
+  return (
+    <a
+      href={href.startsWith("http") ? href : `https://${href}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-2 text-sm text-muted-foreground hover-elevate p-2 rounded-md"
+      data-testid={`link-social-${label.toLowerCase()}`}
+    >
+      <Icon className="w-4 h-4" />
+      <span>{label}</span>
+    </a>
+  );
+}
+
+export default function ProfilePage() {
+  const params = useParams<{ id?: string }>();
+  const { user: currentUser } = useAuth();
+  const profileId = params.id || currentUser?.id;
+  const isOwnProfile = !params.id || params.id === currentUser?.id;
+  const [editOpen, setEditOpen] = useState(false);
+
+  const { data: profileUser, isLoading } = useQuery<User>({
+    queryKey: ["/api/users", profileId],
+    enabled: !!profileId,
+  });
+
+  const form = useForm({
+    resolver: zodResolver(editSchema),
+    defaultValues: {
+      firstName: profileUser?.firstName || "",
+      lastName: profileUser?.lastName || "",
+      bio: profileUser?.bio || "",
+      title: profileUser?.title || "",
+      major: profileUser?.major || "",
+      graduationYear: profileUser?.graduationYear || undefined,
+      pronouns: profileUser?.pronouns || "",
+      location: profileUser?.location || "",
+      isMentorAvailable: profileUser?.isMentorAvailable || false,
+    },
+  });
+
+  const updateProfile = useMutation({
+    mutationFn: (data: any) => apiRequest("PATCH", `/api/users/${profileId}`, data),
+    onSuccess: () => {
+      setEditOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+  });
+
+  const toggleMentor = useMutation({
+    mutationFn: () =>
+      apiRequest("PATCH", `/api/users/${profileId}`, {
+        isMentorAvailable: !profileUser?.isMentorAvailable,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="max-w-3xl mx-auto p-6 space-y-6">
+        <div className="flex items-center gap-6">
+          <Skeleton className="h-24 w-24 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-32" />
+          </div>
+        </div>
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (!profileUser) {
+    return (
+      <div className="max-w-3xl mx-auto p-6 text-center">
+        <p className="text-muted-foreground">User not found</p>
+      </div>
+    );
+  }
+
+  const initials = `${profileUser.firstName?.[0] || ""}${profileUser.lastName?.[0] || ""}`;
+  const roleLabel =
+    profileUser.role === "president" ? "President" :
+    profileUser.role === "vice_president" ? "Vice President" :
+    profileUser.role === "treasurer" ? "Treasurer" :
+    profileUser.role === "secretary" ? "Secretary" : "";
+
+  const socials = (profileUser.socials as any) || {};
+  const experience = (profileUser.experience as any[]) || [];
+
+  return (
+    <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
+      <Card>
+        <CardContent className="p-6">
+          <div className="flex flex-col sm:flex-row items-start gap-6">
+            <Avatar className="h-24 w-24 flex-shrink-0">
+              <AvatarFallback className="bg-primary/10 text-primary text-2xl font-bold">
+                {initials}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1 min-w-0 space-y-3">
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <h1 className="text-2xl font-bold" data-testid="text-profile-name">
+                    {profileUser.firstName} {profileUser.lastName}
+                  </h1>
+                  {profileUser.pronouns && (
+                    <p className="text-sm text-muted-foreground">{profileUser.pronouns}</p>
+                  )}
+                  {profileUser.title && (
+                    <p className="text-sm font-medium mt-1" data-testid="text-profile-title">{profileUser.title}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {roleLabel && <Badge variant="secondary">{roleLabel}</Badge>}
+                  <Badge variant={profileUser.status === "alumni" ? "default" : "outline"} className="capitalize">
+                    {profileUser.status}
+                  </Badge>
+                  {profileUser.isMentorAvailable && (
+                    <Badge>
+                      <UserCheck className="w-3 h-3 mr-1" />Mentor
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
+                {profileUser.location && (
+                  <span className="flex items-center gap-1"><MapPin className="w-4 h-4" />{profileUser.location}</span>
+                )}
+                {profileUser.major && (
+                  <span className="flex items-center gap-1"><GraduationCap className="w-4 h-4" />{profileUser.major}</span>
+                )}
+                {profileUser.graduationYear && (
+                  <span className="flex items-center gap-1"><Calendar className="w-4 h-4" />Class of {profileUser.graduationYear}</span>
+                )}
+              </div>
+
+              {profileUser.bio && (
+                <p className="text-sm leading-relaxed" data-testid="text-profile-bio">{profileUser.bio}</p>
+              )}
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {isOwnProfile && (
+                  <>
+                    <Dialog open={editOpen} onOpenChange={(open) => {
+                      setEditOpen(open);
+                      if (open && profileUser) {
+                        form.reset({
+                          firstName: profileUser.firstName,
+                          lastName: profileUser.lastName,
+                          bio: profileUser.bio || "",
+                          title: profileUser.title || "",
+                          major: profileUser.major || "",
+                          graduationYear: profileUser.graduationYear || undefined,
+                          pronouns: profileUser.pronouns || "",
+                          location: profileUser.location || "",
+                          isMentorAvailable: profileUser.isMentorAvailable,
+                        });
+                      }
+                    }}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm" data-testid="button-edit-profile">
+                          <Edit className="w-4 h-4 mr-1" />Edit Profile
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+                        <DialogHeader>
+                          <DialogTitle>Edit Profile</DialogTitle>
+                        </DialogHeader>
+                        <Form {...form}>
+                          <form onSubmit={form.handleSubmit((data) => updateProfile.mutate(data))} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-3">
+                              <FormField control={form.control} name="firstName" render={({ field }) => (
+                                <FormItem><FormLabel>First Name</FormLabel><FormControl><Input data-testid="input-edit-first-name" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                              <FormField control={form.control} name="lastName" render={({ field }) => (
+                                <FormItem><FormLabel>Last Name</FormLabel><FormControl><Input data-testid="input-edit-last-name" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                            </div>
+                            <FormField control={form.control} name="title" render={({ field }) => (
+                              <FormItem><FormLabel>Title</FormLabel><FormControl><Input data-testid="input-edit-title" {...field} /></FormControl><FormMessage /></FormItem>
+                            )} />
+                            <FormField control={form.control} name="bio" render={({ field }) => (
+                              <FormItem><FormLabel>Bio</FormLabel><FormControl><Textarea data-testid="input-edit-bio" {...field} /></FormControl><FormMessage /></FormItem>
+                            )} />
+                            <FormField control={form.control} name="location" render={({ field }) => (
+                              <FormItem><FormLabel>Location</FormLabel><FormControl><Input data-testid="input-edit-location" {...field} /></FormControl><FormMessage /></FormItem>
+                            )} />
+                            <FormField control={form.control} name="major" render={({ field }) => (
+                              <FormItem><FormLabel>Major</FormLabel><FormControl><Input data-testid="input-edit-major" {...field} /></FormControl><FormMessage /></FormItem>
+                            )} />
+                            <FormField control={form.control} name="pronouns" render={({ field }) => (
+                              <FormItem><FormLabel>Pronouns</FormLabel><FormControl><Input data-testid="input-edit-pronouns" {...field} /></FormControl><FormMessage /></FormItem>
+                            )} />
+                            <FormField control={form.control} name="isMentorAvailable" render={({ field }) => (
+                              <FormItem className="flex items-center justify-between">
+                                <FormLabel>Available as Mentor</FormLabel>
+                                <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-edit-mentor" /></FormControl>
+                              </FormItem>
+                            )} />
+                            <Button type="submit" className="w-full" disabled={updateProfile.isPending} data-testid="button-save-profile">
+                              {updateProfile.isPending ? "Saving..." : "Save Changes"}
+                            </Button>
+                          </form>
+                        </Form>
+                      </DialogContent>
+                    </Dialog>
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="text-muted-foreground">Mentor:</span>
+                      <Switch
+                        checked={profileUser.isMentorAvailable}
+                        onCheckedChange={() => toggleMentor.mutate()}
+                        data-testid="switch-mentor-toggle"
+                      />
+                    </div>
+                  </>
+                )}
+                {!isOwnProfile && (
+                  <Link href={`/messages`}>
+                    <Button size="sm" data-testid="button-message-user">
+                      <Mail className="w-4 h-4 mr-1" />Message
+                    </Button>
+                  </Link>
+                )}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {(socials.linkedin || socials.github || socials.twitter || socials.instagram) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Social Links</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <SocialLink icon={Linkedin} href={socials.linkedin} label="LinkedIn" />
+            <SocialLink icon={Github} href={socials.github} label="GitHub" />
+            <SocialLink icon={Twitter} href={socials.twitter} label="Twitter" />
+            <SocialLink icon={Instagram} href={socials.instagram} label="Instagram" />
+          </CardContent>
+        </Card>
+      )}
+
+      {experience.length > 0 && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Briefcase className="w-4 h-4" />Experience
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {experience.map((exp, i) => (
+              <div key={i}>
+                {i > 0 && <Separator className="mb-4" />}
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm" data-testid={`text-exp-title-${i}`}>{exp.title}</p>
+                      <p className="text-sm text-muted-foreground flex items-center gap-1">
+                        <Building className="w-3 h-3" />{exp.company}
+                      </p>
+                    </div>
+                    {exp.current && <Badge variant="secondary" className="text-xs">Current</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {exp.startDate} - {exp.current ? "Present" : exp.endDate}
+                  </p>
+                  {exp.description && (
+                    <p className="text-sm text-muted-foreground mt-1">{exp.description}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
