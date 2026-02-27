@@ -51,6 +51,8 @@ export interface IStorage {
   getAllDonations(): Promise<Donation[]>;
   getAllEvents(): Promise<Event[]>;
   deleteUser(id: string): Promise<void>;
+  deleteAllPostsByOrganization(orgId: string): Promise<void>;
+  deleteAllEventsByOrganization(orgId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -236,6 +238,18 @@ export class DatabaseStorage implements IStorage {
 
   async getAllEvents(): Promise<Event[]> {
     return db.select().from(events).orderBy(desc(events.date));
+  }
+
+  async deleteAllPostsByOrganization(orgId: string): Promise<void> {
+    const orgPosts = await db.select({ id: posts.id }).from(posts).where(eq(posts.organizationId, orgId));
+    for (const p of orgPosts) {
+      await db.delete(comments).where(eq(comments.postId, p.id));
+    }
+    await db.delete(posts).where(eq(posts.organizationId, orgId));
+  }
+
+  async deleteAllEventsByOrganization(orgId: string): Promise<void> {
+    await db.delete(events).where(eq(events.organizationId, orgId));
   }
 
   async deleteUser(id: string): Promise<void> {

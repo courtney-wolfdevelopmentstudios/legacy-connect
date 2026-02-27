@@ -11,8 +11,10 @@ import { z } from "zod";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
+const postImagesDir = path.join(process.cwd(), "uploads", "posts");
 fs.mkdirSync(avatarDir, { recursive: true });
 fs.mkdirSync(logoDir, { recursive: true });
+fs.mkdirSync(postImagesDir, { recursive: true });
 
 const imageFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -37,6 +39,19 @@ const logoUpload = multer({
     filename: (req, _file, cb) => {
       const ext = path.extname(_file.originalname) || ".jpg";
       cb(null, `${req.user!.organizationId}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: imageFilter,
+});
+
+const postImageUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, postImagesDir),
+    filename: (_req, file, cb) => {
+      const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+      const ext = path.extname(file.originalname) || ".jpg";
+      cb(null, `${uniqueSuffix}${ext}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -203,14 +218,29 @@ export async function registerRoutes(
     res.json(postsData);
   });
 
+  app.post("/api/posts/images", requireAuth, postImageUpload.array("images", 4), async (req, res) => {
+    const files = req.files as Express.Multer.File[];
+    if (!files || files.length === 0) return res.status(400).json({ message: "No images uploaded" });
+    const urls = files.map(f => `/uploads/posts/${f.filename}`);
+    res.json({ urls });
+  });
+
   app.post("/api/posts", requireAuth, async (req, res) => {
-    const { content, topic, organizationId } = req.body;
+    const { content, topic, organizationId, images } = req.body;
     if (!content || !organizationId) return res.status(400).json({ message: "Content and organizationId are required" });
+    let validatedImages: string[] | null = null;
+    if (images && Array.isArray(images)) {
+      const validPrefix = "/uploads/posts/";
+      const allValid = images.every((url: string) => typeof url === "string" && url.startsWith(validPrefix) && !url.includes(".."));
+      if (!allValid) return res.status(400).json({ message: "Invalid image URLs" });
+      validatedImages = images.slice(0, 4);
+    }
     const post = await storage.createPost({
       content,
       topic: topic || "main",
       organizationId,
       authorId: req.user!.id,
+      images: validatedImages,
     });
     res.status(201).json(post);
   });
@@ -251,6 +281,30 @@ export async function registerRoutes(
     const event = await storage.toggleAttendee(req.params.id, req.user!.id);
     if (!event) return res.status(404).json({ message: "Event not found" });
     res.json(event);
+  });
+
+  app.delete("/api/organizations/:orgId/posts", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "president" && user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only chapter admins can delete all posts" });
+    }
+    if (user.role !== "super_admin" && user.organizationId !== req.params.orgId) {
+      return res.status(403).json({ message: "You can only manage your own organization" });
+    }
+    await storage.deleteAllPostsByOrganization(req.params.orgId);
+    res.json({ message: "All posts deleted" });
+  });
+
+  app.delete("/api/organizations/:orgId/events", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "president" && user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only chapter admins can delete all events" });
+    }
+    if (user.role !== "super_admin" && user.organizationId !== req.params.orgId) {
+      return res.status(403).json({ message: "You can only manage your own organization" });
+    }
+    await storage.deleteAllEventsByOrganization(req.params.orgId);
+    res.json({ message: "All events deleted" });
   });
 
   app.get("/api/messages/conversations", requireAuth, async (req, res) => {

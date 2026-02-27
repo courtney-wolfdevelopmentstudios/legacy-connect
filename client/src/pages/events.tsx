@@ -6,13 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Calendar, MapPin, Clock, Users, Video, Plus, CheckCircle } from "lucide-react";
+import { Calendar, MapPin, Clock, Users, Video, Plus, CheckCircle, Trash2, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -108,8 +109,11 @@ function EventCard({ event, members }: { event: Event; members: User[] }) {
 
 export default function EventsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const orgId = user?.organizationId;
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
+  const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
 
   const { data: eventsData, isLoading } = useQuery<Event[]>({
     queryKey: ["/api/organizations", orgId, "events"],
@@ -138,6 +142,18 @@ export default function EventsPage() {
     },
   });
 
+  const bulkDeleteEvents = useMutation({
+    mutationFn: () => apiRequest("DELETE", `/api/organizations/${orgId}/events`),
+    onSuccess: () => {
+      setShowBulkDeleteDialog(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "events"] });
+      toast({ title: "All events deleted", description: "The events calendar has been cleared." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete events.", variant: "destructive" });
+    },
+  });
+
   const now = new Date();
   const upcoming = (eventsData || []).filter((e) => new Date(e.date) >= now);
   const past = (eventsData || []).filter((e) => new Date(e.date) < now);
@@ -149,87 +165,100 @@ export default function EventsPage() {
           <h1 className="text-2xl font-bold" data-testid="text-events-title">Events</h1>
           <p className="text-muted-foreground text-sm">{upcoming.length} upcoming events</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button data-testid="button-create-event">
-              <Plus className="w-4 h-4 mr-1" />
-              New Event
+        <div className="flex items-center gap-2">
+          {isAdmin && (eventsData || []).length > 0 && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => setShowBulkDeleteDialog(true)}
+              data-testid="button-bulk-delete-events"
+            >
+              <Trash2 className="w-4 h-4 mr-1" />
+              Clear All
             </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Create Event</DialogTitle>
-            </DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit((data) => createEvent.mutate(data))} className="space-y-4">
-                <FormField control={form.control} name="title" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Title</FormLabel>
-                    <FormControl><Input data-testid="input-event-title" {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-                <FormField control={form.control} name="description" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Description</FormLabel>
-                    <FormControl><Textarea data-testid="input-event-description" {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-                <div className="grid grid-cols-2 gap-3">
-                  <FormField control={form.control} name="date" render={({ field }) => (
+          )}
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-create-event">
+                <Plus className="w-4 h-4 mr-1" />
+                New Event
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Create Event</DialogTitle>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit((data) => createEvent.mutate(data))} className="space-y-4">
+                  <FormField control={form.control} name="title" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Date</FormLabel>
-                      <FormControl><Input type="date" data-testid="input-event-date" {...field} /></FormControl>
+                      <FormLabel>Title</FormLabel>
+                      <FormControl><Input data-testid="input-event-title" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
-                  <FormField control={form.control} name="time" render={({ field }) => (
+                  <FormField control={form.control} name="description" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Time</FormLabel>
-                      <FormControl><Input placeholder="6:00 PM" data-testid="input-event-time" {...field} /></FormControl>
+                      <FormLabel>Description</FormLabel>
+                      <FormControl><Textarea data-testid="input-event-description" {...field} /></FormControl>
                       <FormMessage />
                     </FormItem>
                   )} />
-                </div>
-                <FormField control={form.control} name="location" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Location</FormLabel>
-                    <FormControl><Input data-testid="input-event-location" {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-                <FormField control={form.control} name="eventType" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Event Type</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField control={form.control} name="date" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Date</FormLabel>
+                        <FormControl><Input type="date" data-testid="input-event-date" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={form.control} name="time" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Time</FormLabel>
+                        <FormControl><Input placeholder="6:00 PM" data-testid="input-event-time" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={form.control} name="location" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Location</FormLabel>
+                      <FormControl><Input data-testid="input-event-location" {...field} /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="eventType" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Event Type</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-event-type"><SelectValue /></SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="everyone">Everyone</SelectItem>
+                          <SelectItem value="alumni-only">Alumni Only</SelectItem>
+                          <SelectItem value="student-only">Students Only</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <FormField control={form.control} name="isVirtual" render={({ field }) => (
+                    <FormItem className="flex items-center justify-between">
+                      <FormLabel>Virtual Event</FormLabel>
                       <FormControl>
-                        <SelectTrigger data-testid="select-event-type"><SelectValue /></SelectTrigger>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-virtual" />
                       </FormControl>
-                      <SelectContent>
-                        <SelectItem value="everyone">Everyone</SelectItem>
-                        <SelectItem value="alumni-only">Alumni Only</SelectItem>
-                        <SelectItem value="student-only">Students Only</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-                <FormField control={form.control} name="isVirtual" render={({ field }) => (
-                  <FormItem className="flex items-center justify-between">
-                    <FormLabel>Virtual Event</FormLabel>
-                    <FormControl>
-                      <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-virtual" />
-                    </FormControl>
-                  </FormItem>
-                )} />
-                <Button type="submit" className="w-full" disabled={createEvent.isPending} data-testid="button-submit-event">
-                  {createEvent.isPending ? "Creating..." : "Create Event"}
-                </Button>
-              </form>
-            </Form>
-          </DialogContent>
-        </Dialog>
+                    </FormItem>
+                  )} />
+                  <Button type="submit" className="w-full" disabled={createEvent.isPending} data-testid="button-submit-event">
+                    {createEvent.isPending ? "Creating..." : "Create Event"}
+                  </Button>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       {isLoading ? (
@@ -266,6 +295,33 @@ export default function EventsPage() {
           )}
         </div>
       )}
+
+      <Dialog open={showBulkDeleteDialog} onOpenChange={setShowBulkDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-destructive" />
+              Delete All Events
+            </DialogTitle>
+            <DialogDescription>
+              This will permanently delete all events from your chapter. This action cannot be undone. This is typically done at the end of the year to give the new chapter a clean slate.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setShowBulkDeleteDialog(false)} data-testid="button-cancel-bulk-delete-events">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => bulkDeleteEvents.mutate()}
+              disabled={bulkDeleteEvents.isPending}
+              data-testid="button-confirm-bulk-delete-events"
+            >
+              {bulkDeleteEvents.isPending ? "Deleting..." : "Delete All Events"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

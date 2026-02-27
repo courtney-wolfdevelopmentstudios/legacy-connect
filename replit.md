@@ -56,9 +56,9 @@ shared/
 
 1. **Multi-tenant**: Organizations with custom branding; admin (president) can update chapter name and upload logo via sidebar header
 2. **Auth**: Session-based login/register
-3. **Threads Feed**: Social wall with topics, likes, comments
+3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; chapter admins can bulk-delete all posts (clean slate)
 4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; alumni officers labeled "Past [Role]"
-5. **Events**: Create events, RSVP, virtual meeting support
+5. **Events**: Create events, RSVP, virtual meeting support; chapter admins can bulk-delete all events (clean slate)
 6. **Direct Messages**: Real-time messaging between members
 7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis with custom fiscal year date inputs
 8. **Pro Profiles**: Work history, mentorship toggle, social links; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views

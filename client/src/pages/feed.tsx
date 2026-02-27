@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,11 +7,15 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Heart, MessageCircle, Send, Image as ImageIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Heart, MessageCircle, Send, Image as ImageIcon, Smile, X, Trash2, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Post, User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
+import data from "@emoji-mart/data";
+import Picker from "@emoji-mart/react";
 
 const topics = [
   { value: "main", label: "All Posts" },
@@ -84,6 +88,20 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
         <p className="text-sm leading-relaxed whitespace-pre-wrap" data-testid={`text-post-content-${post.id}`}>
           {post.content}
         </p>
+        {post.images && post.images.length > 0 && (
+          <div className={`grid gap-2 ${post.images.length === 1 ? "grid-cols-1" : "grid-cols-2"}`} data-testid={`post-images-${post.id}`}>
+            {post.images.map((img, idx) => (
+              <img
+                key={idx}
+                src={img}
+                alt={`Post image ${idx + 1}`}
+                className="rounded-md w-full object-cover max-h-80 cursor-pointer"
+                onClick={() => window.open(img, "_blank")}
+                data-testid={`img-post-${post.id}-${idx}`}
+              />
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-4 pt-2 border-t">
           <Button
             variant="ghost"
@@ -153,11 +171,19 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
 
 export default function FeedPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [newPost, setNewPost] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("main");
   const [filterTopic, setFilterTopic] = useState("main");
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [imagePreviews, setImagePreviews] = useState<string[]>([]);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const orgId = user?.organizationId;
+  const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
 
   const { data: postsData, isLoading: postsLoading } = useQuery<Post[]>({
     queryKey: ["/api/organizations", orgId, "posts"],
@@ -170,13 +196,84 @@ export default function FeedPage() {
   });
 
   const createPost = useMutation({
-    mutationFn: (data: { content: string; topic: string; organizationId: string }) =>
-      apiRequest("POST", "/api/posts", data),
+    mutationFn: async (data: { content: string; topic: string; organizationId: string; images?: string[] }) => {
+      let uploadedImages: string[] | undefined;
+      if (imageFiles.length > 0) {
+        const formData = new FormData();
+        imageFiles.forEach(f => formData.append("images", f));
+        const response = await fetch("/api/posts/images", {
+          method: "POST",
+          body: formData,
+          credentials: "include",
+        });
+        if (!response.ok) throw new Error("Failed to upload images");
+        const result = await response.json();
+        uploadedImages = result.urls;
+      }
+      return apiRequest("POST", "/api/posts", { ...data, images: uploadedImages });
+    },
     onSuccess: () => {
       setNewPost("");
+      imagePreviews.forEach(url => URL.revokeObjectURL(url));
+      setImageFiles([]);
+      setImagePreviews([]);
       queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "posts"] });
     },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create post. Please try again.", variant: "destructive" });
+    },
   });
+
+  const bulkDeletePosts = useMutation({
+    mutationFn: () => apiRequest("DELETE", `/api/organizations/${orgId}/posts`),
+    onSuccess: () => {
+      setShowBulkDeleteDialog(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "posts"] });
+      toast({ title: "All posts deleted", description: "The feed has been cleared." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete posts.", variant: "destructive" });
+    },
+  });
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length + imageFiles.length > 4) {
+      toast({ title: "Too many images", description: "You can attach up to 4 images per post.", variant: "destructive" });
+      return;
+    }
+    const newFiles = [...imageFiles, ...files].slice(0, 4);
+    setImageFiles(newFiles);
+    const previews = newFiles.map(f => URL.createObjectURL(f));
+    setImagePreviews(previews);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const removeImage = (index: number) => {
+    URL.revokeObjectURL(imagePreviews[index]);
+    const newFiles = imageFiles.filter((_, i) => i !== index);
+    const newPreviews = imagePreviews.filter((_, i) => i !== index);
+    setImageFiles(newFiles);
+    setImagePreviews(newPreviews);
+  };
+
+  const handleEmojiSelect = (emoji: any) => {
+    const textarea = textareaRef.current;
+    if (textarea) {
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const text = newPost;
+      const newText = text.substring(0, start) + emoji.native + text.substring(end);
+      setNewPost(newText);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + emoji.native.length, start + emoji.native.length);
+      }, 0);
+    } else {
+      setNewPost(prev => prev + emoji.native);
+    }
+    setShowEmojiPicker(false);
+  };
 
   const filteredPosts = (postsData || []).filter(
     (p) => filterTopic === "main" || p.topic === filterTopic
@@ -193,9 +290,22 @@ export default function FeedPage() {
 
   return (
     <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold" data-testid="text-feed-title">Threads</h1>
-        <p className="text-muted-foreground text-sm">Stay connected with your community</p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="text-feed-title">Threads</h1>
+          <p className="text-muted-foreground text-sm">Stay connected with your community</p>
+        </div>
+        {isAdmin && (postsData || []).length > 0 && (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => setShowBulkDeleteDialog(true)}
+            data-testid="button-bulk-delete-posts"
+          >
+            <Trash2 className="w-4 h-4 mr-1" />
+            Clear All Posts
+          </Button>
+        )}
       </div>
 
       <Card>
@@ -209,29 +319,87 @@ export default function FeedPage() {
             </Avatar>
             <div className="flex-1 space-y-2">
               <Textarea
+                ref={textareaRef}
                 value={newPost}
                 onChange={(e) => setNewPost(e.target.value)}
                 placeholder="Share an update with your community..."
                 className="min-h-[80px] resize-none"
                 data-testid="input-new-post"
               />
-              <div className="flex items-center justify-between gap-2">
+              {imagePreviews.length > 0 && (
                 <div className="flex gap-2 flex-wrap">
-                  {topics.slice(1).map((t) => (
-                    <Badge
-                      key={t.value}
-                      variant={selectedTopic === t.value ? "default" : "outline"}
-                      className="cursor-pointer text-xs"
-                      onClick={() => setSelectedTopic(t.value)}
-                      data-testid={`badge-topic-${t.value}`}
-                    >
-                      {t.label}
-                    </Badge>
+                  {imagePreviews.map((preview, idx) => (
+                    <div key={idx} className="relative group">
+                      <img src={preview} alt={`Preview ${idx + 1}`} className="h-20 w-20 object-cover rounded-md" />
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        className="absolute -top-2 -right-2 h-5 w-5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={() => removeImage(idx)}
+                        data-testid={`button-remove-image-${idx}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </Button>
+                    </div>
                   ))}
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <div className="flex gap-2 flex-wrap">
+                    {topics.slice(1).map((t) => (
+                      <Badge
+                        key={t.value}
+                        variant={selectedTopic === t.value ? "default" : "outline"}
+                        className="cursor-pointer text-xs"
+                        onClick={() => setSelectedTopic(t.value)}
+                        data-testid={`badge-topic-${t.value}`}
+                      >
+                        {t.label}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1 ml-2 border-l pl-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      multiple
+                      className="hidden"
+                      onChange={handleImageSelect}
+                      data-testid="input-post-image"
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={imageFiles.length >= 4}
+                      data-testid="button-attach-image"
+                    >
+                      <ImageIcon className="w-4 h-4" />
+                    </Button>
+                    <div className="relative">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                        data-testid="button-emoji-picker"
+                      >
+                        <Smile className="w-4 h-4" />
+                      </Button>
+                      {showEmojiPicker && (
+                        <div className="absolute bottom-10 left-0 z-50">
+                          <Picker data={data} onEmojiSelect={handleEmojiSelect} theme="light" previewPosition="none" skinTonePosition="none" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <Button
                   size="sm"
-                  disabled={!newPost.trim() || createPost.isPending}
+                  disabled={(!newPost.trim() && imageFiles.length === 0) || createPost.isPending}
                   onClick={() =>
                     createPost.mutate({
                       content: newPost,
@@ -241,7 +409,7 @@ export default function FeedPage() {
                   }
                   data-testid="button-create-post"
                 >
-                  Post
+                  {createPost.isPending ? "Posting..." : "Post"}
                 </Button>
               </div>
             </div>
@@ -289,6 +457,33 @@ export default function FeedPage() {
           ))}
         </div>
       )}
+
+      <Dialog open={showBulkDeleteDialog} onOpenChange={setShowBulkDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-destructive" />
+              Delete All Posts
+            </DialogTitle>
+            <DialogDescription>
+              This will permanently delete all posts and their comments from your chapter. This action cannot be undone. This is typically done at the end of the year to give the new chapter a clean slate.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setShowBulkDeleteDialog(false)} data-testid="button-cancel-bulk-delete-posts">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => bulkDeletePosts.mutate()}
+              disabled={bulkDeletePosts.isPending}
+              data-testid="button-confirm-bulk-delete-posts"
+            >
+              {bulkDeletePosts.isPending ? "Deleting..." : "Delete All Posts"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
