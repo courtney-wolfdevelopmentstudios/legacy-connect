@@ -87,17 +87,15 @@ function getTierLabel(tier: string) {
 function getRoleLabel(role: string) {
   const labels: Record<string, string> = {
     super_admin: "Super Admin",
-    president: "President",
-    vice_president: "Vice President",
-    treasurer: "Treasurer",
-    member: "Member",
+    admin: "Admin",
+    contributor: "Contributor",
   };
   return labels[role] || role;
 }
 
 function getRoleBadgeVariant(role: string): "default" | "secondary" | "destructive" | "outline" {
   if (role === "super_admin") return "destructive";
-  if (role === "president") return "default";
+  if (role === "admin") return "default";
   return "secondary";
 }
 
@@ -405,10 +403,8 @@ export default function AdminPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="member">Member</SelectItem>
-                          <SelectItem value="treasurer">Treasurer</SelectItem>
-                          <SelectItem value="vice_president">Vice President</SelectItem>
-                          <SelectItem value="president">President</SelectItem>
+                          <SelectItem value="contributor">Contributor</SelectItem>
+                          <SelectItem value="admin">Admin</SelectItem>
                           <SelectItem value="super_admin">Super Admin</SelectItem>
                         </SelectContent>
                       </Select>

@@ -95,7 +95,7 @@ export function setupAuth(app: Express) {
         firstName,
         lastName,
         organizationId: organizationId || null,
-        role: "member",
+        role: "contributor",
         status: validStatus,
         isMentorAvailable: false,
       });

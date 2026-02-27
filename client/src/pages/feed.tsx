@@ -182,7 +182,7 @@ export default function FeedPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const orgId = activeOrgId;
-  const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
 
   const { data: postsData, isLoading: postsLoading } = useQuery<Post[]>({
     queryKey: ["/api/organizations", orgId, "posts"],

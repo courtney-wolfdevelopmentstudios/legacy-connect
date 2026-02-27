@@ -113,7 +113,7 @@ export default function EventsPage() {
   const orgId = activeOrgId;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
-  const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
   const hasAccess = canAccessEvents();
 
   const { data: eventsData, isLoading } = useQuery<Event[]>({

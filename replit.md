@@ -20,7 +20,7 @@ client/src/
     ui/                - shadcn component library
   hooks/
     use-auth.ts        - Authentication hooks (login/register/logout)
-    use-tier.ts        - Tier access hook (canAccessEvents, canAccessGiving, isEnterprise, etc.)
+    use-tier.ts        - Tier access hook (canAccessEvents, canAccessGiving, isEnterprise, activeOrgId, primaryOrgId, etc.)
   pages/
     landing.tsx        - Public landing page with features & pricing tiers
     login.tsx          - Login form
@@ -55,6 +55,16 @@ shared/
 - **donations** - Giving/donation records
 - **userOrganizations** - Join table for enterprise multi-chapter memberships (userId, organizationId, role)
 
+## Access Levels (Role System)
+
+Access levels are separate from position/title. The `role` field controls app permissions; the `title` field stores position (President, VP, etc.) for display only.
+
+- `super_admin` - Platform-wide access, user management, analytics, tier management
+- `admin` - Org-level admin, can edit org name/logo (if tier allows branding), bulk delete posts/events. Only alumni and current org leadership should be admins.
+- `contributor` - Standard member (default for new users)
+
+Position/title (e.g., "Chapter President", "Vice President", "Treasurer") is stored in the `title` field and displayed as badges in member cards and profiles. It has NO bearing on app permissions.
+
 ## Tier System
 
 Three pricing tiers with server-enforced feature gating via `requireTier()` middleware:
@@ -69,46 +79,42 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 | API Access, Custom Domain, Priority Support | ❌ | ❌ | ✅ |
 
 - **Backend**: `requireTier(minTier)` middleware checks org tier before allowing access to gated routes
-- **Frontend**: `useTierAccess()` hook provides `canAccessEvents()`, `canAccessGiving()`, `canAccessBranding()`, `isEnterprise()` helpers
+- **Frontend**: `useTierAccess()` hook provides `canAccessEvents()`, `canAccessGiving()`, `canAccessBranding()`, `isEnterprise()`, `activeOrgId`, `primaryOrgId` helpers
 - **Sidebar**: Nav items hidden for gated features; upgrade prompts shown on gated pages
 - **Super Admin**: Can change org tiers and set parent organizations via admin dashboard
 
 ## Enterprise Multi-Chapter
 
 - Organizations can have a `parentOrganizationId` linking child chapters to a parent enterprise org
-- Enterprise dashboard (`/enterprise`) shows rollup analytics across all child chapters
-- Chapter switcher in sidebar allows enterprise users to switch active chapter context
-- `userOrganizations` join table tracks multi-chapter memberships
+- Enterprise dashboard (`/enterprise`) shows rollup analytics across all child chapters (always uses primaryOrgId)
+- Chapter switcher in sidebar lists parent org + child orgs (based on parent-child relationship, not user memberships)
+- Switching chapters sets `activeOrganizationId` in session; `/api/auth/user` returns it; all content pages use `activeOrgId`
+- Arrow buttons on enterprise dashboard chapter cards switch to that chapter and navigate to /feed
 - API: `/api/organizations/:orgId/children`, `/api/organizations/:orgId/rollup/analytics`, `/api/users/switch-chapter`
 
 ## Key Features
 
-1. **Multi-tenant**: Organizations with custom branding; admin (president) can update chapter name and upload logo via sidebar header (Professional+ tier)
+1. **Multi-tenant**: Organizations with custom branding; admin can update chapter name and upload logo via sidebar header (Professional+ tier)
 2. **Auth**: Session-based login/register
-3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; chapter admins can bulk-delete all posts (clean slate)
-4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; alumni officers labeled "Past [Role]"
-5. **Events**: Create events, RSVP, virtual meeting support; chapter admins can bulk-delete all events (Professional+ tier)
+3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; org admins can bulk-delete all posts (clean slate)
+4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; leadership grouping based on title + admin role; alumni leadership titles prefixed with "Past"
+5. **Events**: Create events, RSVP, virtual meeting support; org admins can bulk-delete all events (Professional+ tier)
 6. **Direct Messages**: Real-time messaging between members
 7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis (Professional+ tier)
-8. **Pro Profiles**: Work history (add/edit/delete), mentorship toggle, social links, graduation year; resume upload (PDF, max 10MB) with view/replace/delete; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
+8. **Pro Profiles**: Work history (add/edit/delete), mentorship toggle, social links, graduation year; resume upload (PDF, max 10MB) with view/replace/delete; back button for navigation; position displayed from title field; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
 9. **Dark Mode**: Full theme toggle support
 10. **Super Admin Dashboard**: Platform-wide oversight for users with `super_admin` role
     - **Analytics tab**: Global stats (users, orgs, posts, donations, events, revenue) + per-org breakdown with tier badges
-    - **Users tab**: Search/filter users; change role, status, or organization; delete users with confirmation dialog
+    - **Users tab**: Search/filter users; change role (Contributor/Admin/Super Admin), status, or organization; delete users with confirmation dialog; manage chapter memberships
     - **Organizations tab**: Overview of each org with member/post/event/donation counts, revenue; tier change dropdown; parent org assignment
     - Access control: sidebar link + `/admin` route only visible to `super_admin` role; API routes protected by `requireSuperAdmin` middleware; admin query cache cleared on logout
     - Safety: cannot delete own account, cannot remove/demote the last super admin
 11. **Enterprise Dashboard**: Rollup analytics across all child chapters with aggregate stats
 
-## User Roles
-
-- `super_admin` - Platform-wide access, user management, analytics, tier management
-- `president` - Org admin, can edit org name/logo (if tier allows branding)
-- `vice_president`, `treasurer` - Officer roles
-- `member` - Standard member (default)
-
 ## Demo Credentials
 
 - Super Admin: `admin` / `password123`
-- Chapter President: `jthompson` / `password123`
-- Other seeded users: `mwilliams`, `dchen`, `arobinson`, `mgarcia` (all use `password123`)
+- Org Admin: `jthompson` / `password123` (title: "Chapter President")
+- Org Admin: `rjackson` / `password123` (title: "National President", Enterprise org)
+- Org Admin: `tsmith` / `password123` (title: "Chapter President", Basic org)
+- Contributors: `mwilliams`, `dchen`, `arobinson`, `mgarcia`, `kbrown`, `lwilson` (all use `password123`)

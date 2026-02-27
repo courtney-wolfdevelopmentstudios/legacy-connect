@@ -32,7 +32,7 @@ export const users = pgTable("users", {
   title: text("title"),
   major: text("major"),
   graduationYear: integer("graduation_year"),
-  role: text("role").notNull().default("member"),
+  role: text("role").notNull().default("contributor"),
   status: text("status").notNull().default("student"),
   organizationId: varchar("organization_id").references(() => organizations.id),
   isMentorAvailable: boolean("is_mentor_available").notNull().default(false),
@@ -114,7 +114,7 @@ export const userOrganizations = pgTable("user_organizations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
   organizationId: varchar("organization_id").notNull().references(() => organizations.id),
-  role: text("role").notNull().default("member"),
+  role: text("role").notNull().default("contributor"),
   joinedAt: timestamp("joined_at").notNull().defaultNow(),
 });
 

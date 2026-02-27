@@ -295,15 +295,8 @@ export default function ProfilePage() {
   }
 
   const initials = `${profileUser.firstName?.[0] || ""}${profileUser.lastName?.[0] || ""}`;
-  const baseRole =
-    profileUser.role === "president" ? "President" :
-    profileUser.role === "vice_president" ? "Vice President" :
-    profileUser.role === "treasurer" ? "Treasurer" :
-    profileUser.role === "secretary" ? "Secretary" : "";
-  const roleLabel = baseRole && profileUser.status === "alumni" ? `Past ${baseRole}` : baseRole;
-
-  const officerTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president"];
-  const displayTitle = profileUser.title && profileUser.status === "alumni" && officerTitles.includes(profileUser.title.toLowerCase().trim()) && !profileUser.title.toLowerCase().startsWith("past ")
+  const leadershipTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president", "national president", "vp operations"];
+  const displayTitle = profileUser.title && profileUser.status === "alumni" && leadershipTitles.includes(profileUser.title.toLowerCase().trim()) && !profileUser.title.toLowerCase().startsWith("past ")
     ? `Past ${profileUser.title}`
     : profileUser.title;
 
@@ -436,7 +429,6 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  {roleLabel && <Badge variant="secondary">{roleLabel}</Badge>}
                   <Badge variant={profileUser.status === "alumni" ? "default" : "outline"} className="capitalize">
                     {profileUser.status}
                   </Badge>

@@ -13,31 +13,26 @@ import { useTierAccess } from "@/hooks/use-tier";
 import { Link } from "wouter";
 import type { User } from "@shared/schema";
 
-const officerRoles = ["president", "vice_president", "secretary", "treasurer"];
-const officerTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president"];
-
-function getRoleLabel(role: string, status: string) {
-  const base =
-    role === "president" ? "President" :
-    role === "vice_president" ? "Vice President" :
-    role === "treasurer" ? "Treasurer" :
-    role === "secretary" ? "Secretary" : "";
-  if (!base) return "";
-  return status === "alumni" ? `Past ${base}` : base;
-}
+const leadershipTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president", "national president", "vp operations"];
 
 function getDisplayTitle(title: string | null | undefined, status: string) {
   if (!title) return null;
   const lower = title.toLowerCase().trim();
-  if (status === "alumni" && officerTitles.includes(lower) && !lower.startsWith("past ")) {
+  if (lower === "member") return null;
+  if (status === "alumni" && leadershipTitles.includes(lower) && !lower.startsWith("past ")) {
     return `Past ${title}`;
   }
   return title;
 }
 
+function isLeadership(member: User) {
+  if (member.role === "admin" || member.role === "super_admin") return true;
+  if (!member.title) return false;
+  return leadershipTitles.includes(member.title.toLowerCase().trim());
+}
+
 function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" }) {
   const initials = `${member.firstName?.[0] || ""}${member.lastName?.[0] || ""}`;
-  const roleLabel = getRoleLabel(member.role, member.status);
   const displayTitle = getDisplayTitle(member.title, member.status);
 
   if (layout === "list") {
@@ -52,8 +47,8 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold text-sm">{member.firstName} {member.lastName}</p>
-                {(roleLabel || displayTitle) && (
-                  <Badge variant="secondary" className="text-xs">{roleLabel || displayTitle}</Badge>
+                {displayTitle && (
+                  <Badge variant="secondary" className="text-xs">{displayTitle}</Badge>
                 )}
                 {member.isMentorAvailable && <Badge className="text-xs">Mentor</Badge>}
               </div>
@@ -84,8 +79,8 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>
           <div className="flex flex-col items-center gap-1.5">
-            {(roleLabel || displayTitle) && (
-              <Badge variant="secondary" className="text-xs">{roleLabel || displayTitle}</Badge>
+            {displayTitle && (
+              <Badge variant="secondary" className="text-xs">{displayTitle}</Badge>
             )}
             {member.isMentorAvailable && (
               <Badge className="text-xs">
@@ -144,11 +139,11 @@ export default function MembersPage() {
   const collegiateMembers = filtered.filter((m) => m.status === "student");
   const alumniProfessionals = filtered.filter((m) => m.status === "alumni");
 
-  const collegiateOfficers = collegiateMembers.filter((m) => officerRoles.includes(m.role));
-  const collegiateRegular = collegiateMembers.filter((m) => !officerRoles.includes(m.role));
+  const collegiateLeaders = collegiateMembers.filter((m) => isLeadership(m));
+  const collegiateRegular = collegiateMembers.filter((m) => !isLeadership(m));
 
-  const alumniOfficers = alumniProfessionals.filter((m) => officerRoles.includes(m.role));
-  const alumniRegular = alumniProfessionals.filter((m) => !officerRoles.includes(m.role));
+  const alumniLeaders = alumniProfessionals.filter((m) => isLeadership(m));
+  const alumniRegular = alumniProfessionals.filter((m) => !isLeadership(m));
 
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
@@ -235,15 +230,15 @@ export default function MembersPage() {
               </div>
 
               <div className="space-y-6">
-                {collegiateOfficers.length > 0 && (
+                {collegiateLeaders.length > 0 && (
                   <div>
                     <h3 className="text-sm font-medium text-muted-foreground mb-3" data-testid="text-collegiate-leadership">Current Leadership</h3>
-                    <MemberGrid members={collegiateOfficers} layout={layout} />
+                    <MemberGrid members={collegiateLeaders} layout={layout} />
                   </div>
                 )}
                 {collegiateRegular.length > 0 && (
                   <div>
-                    {collegiateOfficers.length > 0 && (
+                    {collegiateLeaders.length > 0 && (
                       <h3 className="text-sm font-medium text-muted-foreground mb-3">Members</h3>
                     )}
                     <MemberGrid members={collegiateRegular} layout={layout} />
@@ -266,15 +261,15 @@ export default function MembersPage() {
               </div>
 
               <div className="space-y-6">
-                {alumniOfficers.length > 0 && (
+                {alumniLeaders.length > 0 && (
                   <div>
                     <h3 className="text-sm font-medium text-muted-foreground mb-3" data-testid="text-alumni-leadership">Past Leadership</h3>
-                    <MemberGrid members={alumniOfficers} layout={layout} />
+                    <MemberGrid members={alumniLeaders} layout={layout} />
                   </div>
                 )}
                 {alumniRegular.length > 0 && (
                   <div>
-                    {alumniOfficers.length > 0 && (
+                    {alumniLeaders.length > 0 && (
                       <h3 className="text-sm font-medium text-muted-foreground mb-3">Members</h3>
                     )}
                     <MemberGrid members={alumniRegular} layout={layout} />

@@ -67,7 +67,7 @@ export function AppSidebar() {
     })) || []),
   ];
 
-  const isAdmin = user?.role === "president";
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
   const canBrand = canAccessBranding();
 
   const updateName = useMutation({

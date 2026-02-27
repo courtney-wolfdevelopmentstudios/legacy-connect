@@ -162,8 +162,8 @@ export async function registerRoutes(
 
   app.patch("/api/organizations/:id", requireAuth, async (req, res) => {
     const user = req.user!;
-    if (user.role !== "president") {
-      return res.status(403).json({ message: "Only the chapter president can update organization settings" });
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only organization admins can update organization settings" });
     }
     if (user.organizationId !== req.params.id) {
       return res.status(403).json({ message: "You can only update your own organization" });
@@ -208,8 +208,8 @@ export async function registerRoutes(
 
   app.post("/api/organizations/:id/logo", requireAuth, requireTier("professional"), logoUpload.single("logo"), async (req, res) => {
     const user = req.user!;
-    if (user.role !== "president") {
-      return res.status(403).json({ message: "Only the chapter president can update the logo" });
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only organization admins can update the logo" });
     }
     if (user.organizationId !== req.params.id) {
       return res.status(403).json({ message: "You can only update your own organization" });
@@ -346,7 +346,7 @@ export async function registerRoutes(
 
   app.delete("/api/organizations/:orgId/posts", requireAuth, async (req, res) => {
     const user = req.user!;
-    if (user.role !== "president" && user.role !== "admin" && user.role !== "super_admin") {
+    if (user.role !== "admin" && user.role !== "super_admin") {
       return res.status(403).json({ message: "Only chapter admins can delete all posts" });
     }
     if (user.role !== "super_admin" && user.organizationId !== req.params.orgId) {
@@ -358,7 +358,7 @@ export async function registerRoutes(
 
   app.delete("/api/organizations/:orgId/events", requireAuth, async (req, res) => {
     const user = req.user!;
-    if (user.role !== "president" && user.role !== "admin" && user.role !== "super_admin") {
+    if (user.role !== "admin" && user.role !== "super_admin") {
       return res.status(403).json({ message: "Only chapter admins can delete all events" });
     }
     if (user.role !== "super_admin" && user.organizationId !== req.params.orgId) {
@@ -486,7 +486,7 @@ export async function registerRoutes(
 
   app.patch("/api/admin/users/:id/role", requireAuth, requireSuperAdmin, async (req, res) => {
     const { role } = req.body;
-    const validRoles = ["member", "president", "vice_president", "treasurer", "super_admin"];
+    const validRoles = ["contributor", "admin", "super_admin"];
     if (!role || !validRoles.includes(role)) {
       return res.status(400).json({ message: "Invalid role" });
     }
@@ -656,7 +656,7 @@ export async function registerRoutes(
     const result = await storage.addUserToOrganization({
       userId: req.params.id,
       organizationId,
-      role: role || "member",
+      role: role || "contributor",
     });
     res.status(201).json(result);
   });
