@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,11 +10,12 @@ import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import {
   MapPin, GraduationCap, Briefcase, Mail, Linkedin, Github,
-  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera, Award, Plus, Trash2, FileText, Upload, Download, X
+  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera, Award, Plus, Trash2, FileText, Upload, Download, X, ZoomIn
 } from "lucide-react";
 import { Dialog as UpgradeDialog, DialogContent as UpgradeDialogContent, DialogHeader as UpgradeDialogHeader, DialogTitle as UpgradeDialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -24,7 +25,37 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "wouter";
+import Cropper from "react-easy-crop";
 import type { User } from "@shared/schema";
+
+async function getCroppedImg(imageSrc: string, pixelCrop: { x: number; y: number; width: number; height: number }): Promise<Blob> {
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = reject;
+    image.src = imageSrc;
+  });
+  const canvas = document.createElement("canvas");
+  const size = 400;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(
+    image,
+    pixelCrop.x,
+    pixelCrop.y,
+    pixelCrop.width,
+    pixelCrop.height,
+    0,
+    0,
+    size,
+    size
+  );
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob!), "image/jpeg", 0.9);
+  });
+}
 
 const editSchema = z.object({
   firstName: z.string().min(1),
@@ -154,10 +185,31 @@ export default function ProfilePage() {
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [cropImage, setCropImage] = useState<string | null>(null);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+
+  const onCropComplete = useCallback((_: any, croppedPixels: { x: number; y: number; width: number; height: number }) => {
+    setCroppedAreaPixels(croppedPixels);
+  }, []);
+
+  const handleFileSelect = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCropImage(reader.result as string);
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setCropDialogOpen(true);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const uploadAvatar = useMutation({
-    mutationFn: async (file: File) => {
+    mutationFn: async (blob: Blob) => {
       const formData = new FormData();
-      formData.append("avatar", file);
+      formData.append("avatar", blob, "avatar.jpg");
       const res = await fetch("/api/users/avatar", { method: "POST", body: formData, credentials: "include" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "Upload failed" }));
@@ -167,6 +219,8 @@ export default function ProfilePage() {
     },
     onSuccess: () => {
       if (fileInputRef.current) fileInputRef.current.value = "";
+      setCropDialogOpen(false);
+      setCropImage(null);
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
     },
@@ -174,6 +228,12 @@ export default function ProfilePage() {
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
+
+  const handleCropSave = async () => {
+    if (!cropImage || !croppedAreaPixels) return;
+    const croppedBlob = await getCroppedImg(cropImage, croppedAreaPixels);
+    uploadAvatar.mutate(croppedBlob);
+  };
 
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const uploadResume = useMutation({
@@ -399,7 +459,7 @@ export default function ProfilePage() {
                     data-testid="input-avatar-upload"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
-                      if (file) uploadAvatar.mutate(file);
+                      if (file) handleFileSelect(file);
                     }}
                   />
                   <Button
@@ -414,6 +474,50 @@ export default function ProfilePage() {
                   </Button>
                 </>
               )}
+
+              <Dialog open={cropDialogOpen} onOpenChange={(open) => { if (!open) { setCropDialogOpen(false); setCropImage(null); } }}>
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>Crop Profile Photo</DialogTitle>
+                  </DialogHeader>
+                  {cropImage && (
+                    <div className="space-y-4">
+                      <div className="relative w-full h-72 bg-muted rounded-md overflow-hidden">
+                        <Cropper
+                          image={cropImage}
+                          crop={crop}
+                          zoom={zoom}
+                          aspect={1}
+                          cropShape="round"
+                          showGrid={false}
+                          onCropChange={setCrop}
+                          onZoomChange={setZoom}
+                          onCropComplete={onCropComplete}
+                        />
+                      </div>
+                      <div className="flex items-center gap-3 px-1">
+                        <ZoomIn className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <Slider
+                          min={1}
+                          max={3}
+                          step={0.1}
+                          value={[zoom]}
+                          onValueChange={([val]) => setZoom(val)}
+                          data-testid="slider-zoom"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" onClick={() => { setCropDialogOpen(false); setCropImage(null); }} data-testid="button-crop-cancel">
+                          Cancel
+                        </Button>
+                        <Button onClick={handleCropSave} disabled={uploadAvatar.isPending} data-testid="button-crop-save">
+                          {uploadAvatar.isPending ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </DialogContent>
+              </Dialog>
             </div>
             <div className="flex-1 min-w-0 space-y-3">
               <div className="flex items-start justify-between gap-4 flex-wrap">
