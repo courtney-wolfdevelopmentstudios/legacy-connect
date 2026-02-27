@@ -592,76 +592,78 @@ export default function ProfilePage() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base flex items-center gap-2">
-              <FileText className="w-4 h-4" />Resume
-            </CardTitle>
-            {isOwnProfile && (
-              <div className="flex items-center gap-2">
-                <input
-                  ref={resumeInputRef}
-                  type="file"
-                  accept="application/pdf"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) uploadResume.mutate(file);
-                  }}
-                  data-testid="input-resume-upload"
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => resumeInputRef.current?.click()}
-                  disabled={uploadResume.isPending}
-                  data-testid="button-upload-resume"
-                >
-                  <Upload className="w-4 h-4 mr-1" />
-                  {uploadResume.isPending ? "Uploading..." : (profileUser.resume ? "Replace" : "Upload")}
-                </Button>
-                {profileUser.resume && (
+      {profileUser.status === "student" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base flex items-center gap-2">
+                <FileText className="w-4 h-4" />Resume
+              </CardTitle>
+              {isOwnProfile && (
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={resumeInputRef}
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) uploadResume.mutate(file);
+                    }}
+                    data-testid="input-resume-upload"
+                  />
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-destructive"
-                    onClick={() => deleteResume.mutate()}
-                    disabled={deleteResume.isPending}
-                    data-testid="button-delete-resume"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => resumeInputRef.current?.click()}
+                    disabled={uploadResume.isPending}
+                    data-testid="button-upload-resume"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Upload className="w-4 h-4 mr-1" />
+                    {uploadResume.isPending ? "Uploading..." : (profileUser.resume ? "Replace" : "Upload")}
                   </Button>
-                )}
-              </div>
+                  {profileUser.resume && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive"
+                      onClick={() => deleteResume.mutate()}
+                      disabled={deleteResume.isPending}
+                      data-testid="button-delete-resume"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {profileUser.resume ? (
+              <a
+                href={profileUser.resume}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 p-3 rounded-md border hover:bg-muted/50 transition-colors"
+                data-testid="link-view-resume"
+              >
+                <div className="flex-shrink-0 w-10 h-10 rounded bg-primary/10 flex items-center justify-center">
+                  <FileText className="w-5 h-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">Resume</p>
+                  <p className="text-xs text-muted-foreground">PDF Document — Click to view</p>
+                </div>
+                <Download className="w-4 h-4 text-muted-foreground" />
+              </a>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-2" data-testid="text-no-resume">
+                {isOwnProfile ? "Upload your resume to share with the community." : "No resume uploaded yet."}
+              </p>
             )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          {profileUser.resume ? (
-            <a
-              href={profileUser.resume}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 p-3 rounded-md border hover:bg-muted/50 transition-colors"
-              data-testid="link-view-resume"
-            >
-              <div className="flex-shrink-0 w-10 h-10 rounded bg-primary/10 flex items-center justify-center">
-                <FileText className="w-5 h-5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">Resume</p>
-                <p className="text-xs text-muted-foreground">PDF Document — Click to view</p>
-              </div>
-              <Download className="w-4 h-4 text-muted-foreground" />
-            </a>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center py-2" data-testid="text-no-resume">
-              {isOwnProfile ? "Upload your resume to share with the community." : "No resume uploaded yet."}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="pb-3">
