@@ -32,10 +32,16 @@ const editSchema = z.object({
   bio: z.string().optional(),
   title: z.string().optional(),
   major: z.string().optional(),
-  graduationYear: z.number().optional(),
+  graduationYear: z.coerce.number().min(1900).max(2100).optional().or(z.literal("")),
   pronouns: z.string().optional(),
   location: z.string().optional(),
   isMentorAvailable: z.boolean(),
+  socials: z.object({
+    linkedin: z.string().optional(),
+    github: z.string().optional(),
+    twitter: z.string().optional(),
+    instagram: z.string().optional(),
+  }).optional(),
 });
 
 function SocialLink({ icon: Icon, href, label }: { icon: any; href?: string; label: string }) {
@@ -80,11 +86,30 @@ export default function ProfilePage() {
       pronouns: profileUser?.pronouns || "",
       location: profileUser?.location || "",
       isMentorAvailable: profileUser?.isMentorAvailable || false,
+      socials: {
+        linkedin: (profileUser?.socials as any)?.linkedin || "",
+        github: (profileUser?.socials as any)?.github || "",
+        twitter: (profileUser?.socials as any)?.twitter || "",
+        instagram: (profileUser?.socials as any)?.instagram || "",
+      },
     },
   });
 
   const updateProfile = useMutation({
-    mutationFn: (data: any) => apiRequest("PATCH", `/api/users/${profileId}`, data),
+    mutationFn: (data: any) => {
+      const payload = { ...data };
+      if (payload.graduationYear === "" || payload.graduationYear === undefined) {
+        payload.graduationYear = null;
+      }
+      if (payload.socials) {
+        const cleaned: any = {};
+        for (const [k, v] of Object.entries(payload.socials)) {
+          if (v && typeof v === "string" && v.trim()) cleaned[k] = v.trim();
+        }
+        payload.socials = Object.keys(cleaned).length > 0 ? cleaned : null;
+      }
+      return apiRequest("PATCH", `/api/users/${profileId}`, payload);
+    },
     onSuccess: () => {
       setEditOpen(false);
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
@@ -336,6 +361,7 @@ export default function ProfilePage() {
                     <Dialog open={editOpen} onOpenChange={(open) => {
                       setEditOpen(open);
                       if (open && profileUser) {
+                        const s = (profileUser.socials as any) || {};
                         form.reset({
                           firstName: profileUser.firstName,
                           lastName: profileUser.lastName,
@@ -346,6 +372,12 @@ export default function ProfilePage() {
                           pronouns: profileUser.pronouns || "",
                           location: profileUser.location || "",
                           isMentorAvailable: profileUser.isMentorAvailable,
+                          socials: {
+                            linkedin: s.linkedin || "",
+                            github: s.github || "",
+                            twitter: s.twitter || "",
+                            instagram: s.instagram || "",
+                          },
                         });
                       }
                     }}>
@@ -380,9 +412,27 @@ export default function ProfilePage() {
                             <FormField control={form.control} name="major" render={({ field }) => (
                               <FormItem><FormLabel>Major</FormLabel><FormControl><Input data-testid="input-edit-major" {...field} /></FormControl><FormMessage /></FormItem>
                             )} />
+                            <FormField control={form.control} name="graduationYear" render={({ field }) => (
+                              <FormItem><FormLabel>Graduation Year</FormLabel><FormControl><Input type="number" placeholder="e.g. 2024" data-testid="input-edit-graduation-year" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value === "" ? undefined : Number(e.target.value))} /></FormControl><FormMessage /></FormItem>
+                            )} />
                             <FormField control={form.control} name="pronouns" render={({ field }) => (
                               <FormItem><FormLabel>Pronouns</FormLabel><FormControl><Input data-testid="input-edit-pronouns" {...field} /></FormControl><FormMessage /></FormItem>
                             )} />
+                            <div className="space-y-3 border-t pt-3">
+                              <p className="text-sm font-medium">Social Links</p>
+                              <FormField control={form.control} name="socials.linkedin" render={({ field }) => (
+                                <FormItem><FormLabel>LinkedIn</FormLabel><FormControl><Input placeholder="https://linkedin.com/in/yourprofile" data-testid="input-edit-linkedin" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                              <FormField control={form.control} name="socials.github" render={({ field }) => (
+                                <FormItem><FormLabel>GitHub</FormLabel><FormControl><Input placeholder="https://github.com/yourusername" data-testid="input-edit-github" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                              <FormField control={form.control} name="socials.twitter" render={({ field }) => (
+                                <FormItem><FormLabel>Twitter / X</FormLabel><FormControl><Input placeholder="https://twitter.com/yourhandle" data-testid="input-edit-twitter" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                              <FormField control={form.control} name="socials.instagram" render={({ field }) => (
+                                <FormItem><FormLabel>Instagram</FormLabel><FormControl><Input placeholder="https://instagram.com/yourhandle" data-testid="input-edit-instagram" {...field} /></FormControl><FormMessage /></FormItem>
+                              )} />
+                            </div>
                             <FormField control={form.control} name="isMentorAvailable" render={({ field }) => (
                               <FormItem className="flex items-center justify-between">
                                 <FormLabel>Available as Mentor</FormLabel>
