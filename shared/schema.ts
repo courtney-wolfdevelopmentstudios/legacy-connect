@@ -15,6 +15,8 @@ export const organizations = pgTable("organizations", {
   isActive: boolean("is_active").notNull().default(true),
   givingGoal: integer("giving_goal").default(100000),
   givingYearType: text("giving_year_type").notNull().default("calendar"),
+  fiscalYearStart: text("fiscal_year_start").default("07-01"),
+  fiscalYearEnd: text("fiscal_year_end").default("06-30"),
 });
 
 export const users = pgTable("users", {

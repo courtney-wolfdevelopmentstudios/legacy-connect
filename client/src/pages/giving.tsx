@@ -18,13 +18,28 @@ import { formatDistanceToNow } from "date-fns";
 
 const presetAmounts = [10, 25, 50, 100, 250, 500];
 
-function getYearLabel(yearType: string) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function parseMonthDay(mmdd: string) {
+  const [m, d] = mmdd.split("-").map(Number);
+  return { month: m, day: d };
+}
+
+function formatMonthDay(mmdd: string) {
+  const { month, day } = parseMonthDay(mmdd);
+  return `${MONTHS[month - 1]} ${day}`;
+}
+
+function getYearLabel(yearType: string, fiscalStart?: string | null, fiscalEnd?: string | null) {
   if (yearType === "fiscal") {
+    const start = fiscalStart || "07-01";
+    const end = fiscalEnd || "06-30";
     const now = new Date();
-    const month = now.getMonth();
-    const year = now.getFullYear();
-    const fyStart = month >= 6 ? year : year - 1;
-    return `FY ${fyStart}–${fyStart + 1}`;
+    const { month: sm } = parseMonthDay(start);
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+    const fyStartYear = currentMonth >= sm ? currentYear : currentYear - 1;
+    return `FY ${fyStartYear}–${fyStartYear + 1} (${formatMonthDay(start)} – ${formatMonthDay(end)})`;
   }
   return `${new Date().getFullYear()}`;
 }
@@ -38,6 +53,8 @@ export default function GivingPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editGoal, setEditGoal] = useState("");
   const [editYearType, setEditYearType] = useState("calendar");
+  const [editFiscalStart, setEditFiscalStart] = useState("07-01");
+  const [editFiscalEnd, setEditFiscalEnd] = useState("06-30");
 
   const { data: org } = useQuery<Organization>({
     queryKey: ["/api/organizations", orgId],
@@ -61,7 +78,7 @@ export default function GivingPage() {
   });
 
   const updateSettings = useMutation({
-    mutationFn: (data: { givingGoal: number; givingYearType: string }) =>
+    mutationFn: (data: { givingGoal: number; givingYearType: string; fiscalYearStart: string; fiscalYearEnd: string }) =>
       apiRequest("PATCH", `/api/organizations/${orgId}/giving-settings`, data),
     onSuccess: () => {
       setSettingsOpen(false);
@@ -87,16 +104,26 @@ export default function GivingPage() {
     });
   };
 
+  const fiscalStart = org?.fiscalYearStart || "07-01";
+  const fiscalEnd = org?.fiscalYearEnd || "06-30";
+
   const openSettings = () => {
     setEditGoal(String(goalAmount / 100));
     setEditYearType(yearType);
+    setEditFiscalStart(fiscalStart);
+    setEditFiscalEnd(fiscalEnd);
     setSettingsOpen(true);
   };
 
   const saveSettings = () => {
     const goalCents = Math.round(parseFloat(editGoal) * 100);
     if (isNaN(goalCents) || goalCents <= 0) return;
-    updateSettings.mutate({ givingGoal: goalCents, givingYearType: editYearType });
+    updateSettings.mutate({
+      givingGoal: goalCents,
+      givingYearType: editYearType,
+      fiscalYearStart: editFiscalStart,
+      fiscalYearEnd: editFiscalEnd,
+    });
   };
 
   return (
@@ -148,7 +175,7 @@ export default function GivingPage() {
                     <SelectItem value="fiscal" data-testid="option-fiscal">
                       <div className="flex items-center gap-2">
                         <Building className="w-4 h-4" />
-                        Fiscal Year (Jul – Jun)
+                        Fiscal Year (Custom Dates)
                       </div>
                     </SelectItem>
                   </SelectContent>
@@ -156,9 +183,37 @@ export default function GivingPage() {
                 <p className="text-xs text-muted-foreground">
                   {editYearType === "calendar"
                     ? "Tracks donations from January 1 to December 31."
-                    : "Tracks donations from July 1 to June 30 of the following year."}
+                    : `Tracks donations from ${formatMonthDay(editFiscalStart)} to ${formatMonthDay(editFiscalEnd)}.`}
                 </p>
               </div>
+              {editYearType === "fiscal" && (
+                <div className="space-y-3 rounded-md border p-3">
+                  <p className="text-sm font-medium">Fiscal Year Dates</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs text-muted-foreground">Start Date (MM-DD)</label>
+                      <Input
+                        value={editFiscalStart}
+                        onChange={(e) => setEditFiscalStart(e.target.value)}
+                        placeholder="07-01"
+                        data-testid="input-fiscal-start"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-muted-foreground">End Date (MM-DD)</label>
+                      <Input
+                        value={editFiscalEnd}
+                        onChange={(e) => setEditFiscalEnd(e.target.value)}
+                        placeholder="06-30"
+                        data-testid="input-fiscal-end"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Common examples: Jul 1 – Jun 30 (07-01 / 06-30), Oct 1 – Sep 30 (10-01 / 09-30)
+                  </p>
+                </div>
+              )}
               <Button
                 className="w-full"
                 onClick={saveSettings}
@@ -219,7 +274,7 @@ export default function GivingPage() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium" data-testid="text-goal-label">
-                {yearType === "fiscal" ? "Fiscal" : "Calendar"} Year Goal ({getYearLabel(yearType)})
+                {yearType === "fiscal" ? "Fiscal" : "Calendar"} Year Goal ({getYearLabel(yearType, fiscalStart, fiscalEnd)})
               </p>
             </div>
             <p className="text-sm text-muted-foreground" data-testid="text-goal-progress">

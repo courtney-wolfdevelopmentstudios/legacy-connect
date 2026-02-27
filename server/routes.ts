@@ -115,6 +115,13 @@ export async function registerRoutes(
     if ("givingYearType" in req.body && ["calendar", "fiscal"].includes(req.body.givingYearType)) {
       allowed.givingYearType = req.body.givingYearType;
     }
+    const datePattern = /^\d{2}-\d{2}$/;
+    if ("fiscalYearStart" in req.body && typeof req.body.fiscalYearStart === "string" && datePattern.test(req.body.fiscalYearStart)) {
+      allowed.fiscalYearStart = req.body.fiscalYearStart;
+    }
+    if ("fiscalYearEnd" in req.body && typeof req.body.fiscalYearEnd === "string" && datePattern.test(req.body.fiscalYearEnd)) {
+      allowed.fiscalYearEnd = req.body.fiscalYearEnd;
+    }
     if (Object.keys(allowed).length === 0) {
       return res.status(400).json({ message: "No valid fields to update" });
     }
