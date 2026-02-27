@@ -43,23 +43,23 @@ export function AppSidebar() {
   const [newName, setNewName] = useState("");
   const logoInputRef = useRef<HTMLInputElement>(null);
 
-  const { canAccessEvents, canAccessGiving, canAccessBranding, isEnterprise, org } = useTierAccess();
+  const { canAccessEvents, canAccessGiving, canAccessBranding, isEnterprise, org, primaryOrg, activeOrgId, primaryOrgId } = useTierAccess();
 
   const { data: childOrgs } = useQuery<Organization[]>({
-    queryKey: ["/api/organizations", user?.organizationId, "children"],
-    enabled: !!user?.organizationId && isEnterprise(),
+    queryKey: ["/api/organizations", primaryOrgId, "children"],
+    enabled: !!primaryOrgId && isEnterprise(),
   });
 
   const switchChapter = useMutation({
     mutationFn: (organizationId: string) => apiRequest("POST", "/api/users/switch-chapter", { organizationId }),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       queryClient.invalidateQueries();
-      window.location.reload();
     },
   });
 
   const allChapters = [
-    ...(org ? [{ id: org.id, name: org.name, isPrimary: true }] : []),
+    ...(primaryOrg ? [{ id: primaryOrg.id, name: primaryOrg.name, isPrimary: true }] : []),
     ...(childOrgs?.map(child => ({
       id: child.id,
       name: child.name,
@@ -229,9 +229,9 @@ export function AppSidebar() {
                 <DropdownMenuItem
                   key={chapter.id}
                   data-testid={`menu-chapter-${chapter.id}`}
-                  className={chapter.id === user?.organizationId ? "bg-accent" : ""}
+                  className={chapter.id === activeOrgId ? "bg-accent" : ""}
                   onClick={() => {
-                    if (chapter.id !== user?.organizationId) {
+                    if (chapter.id !== activeOrgId) {
                       switchChapter.mutate(chapter.id);
                     }
                   }}

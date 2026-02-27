@@ -9,12 +9,14 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Send, MessageSquare, ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { User, Message } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 
 export default function MessagesPage() {
   const { user } = useAuth();
+  const { activeOrgId } = useTierAccess();
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -27,8 +29,8 @@ export default function MessagesPage() {
   });
 
   const { data: members = [] } = useQuery<User[]>({
-    queryKey: ["/api/organizations", user?.organizationId, "members"],
-    enabled: !!user?.organizationId,
+    queryKey: ["/api/organizations", activeOrgId, "members"],
+    enabled: !!activeOrgId,
   });
 
   const { data: chatMessages, isLoading: msgsLoading } = useQuery<Message[]>({

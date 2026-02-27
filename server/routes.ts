@@ -671,6 +671,7 @@ export async function registerRoutes(
     if (!organizationId) return res.status(400).json({ message: "organizationId is required" });
     const user = req.user!;
     if (user.organizationId === organizationId) {
+      delete (req.session as any).activeOrganizationId;
       const org = await storage.getOrganization(organizationId);
       return res.json({ activeOrganizationId: organizationId, organization: org });
     }

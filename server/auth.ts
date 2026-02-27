@@ -132,6 +132,11 @@ export function setupAuth(app: Express) {
   app.get("/api/auth/user", (req, res) => {
     if (!req.isAuthenticated()) return res.status(401).json({ message: "Not authenticated" });
     const { password: _, ...safeUser } = req.user!;
-    res.json(safeUser);
+    const activeOrgId = (req.session as any).activeOrganizationId;
+    if (activeOrgId) {
+      res.json({ ...safeUser, activeOrganizationId: activeOrgId });
+    } else {
+      res.json(safeUser);
+    }
   });
 }

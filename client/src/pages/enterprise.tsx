@@ -132,16 +132,16 @@ function ChapterCard({
 
 export default function EnterprisePage() {
   const { user } = useAuth();
-  const { isEnterprise, org } = useTierAccess();
+  const { isEnterprise, org, primaryOrgId, primaryOrg } = useTierAccess();
 
   const { data: rollup, isLoading: rollupLoading } = useQuery<RollupAnalytics>({
-    queryKey: ["/api/organizations", user?.organizationId, "rollup", "analytics"],
-    enabled: !!user?.organizationId && isEnterprise(),
+    queryKey: ["/api/organizations", primaryOrgId, "rollup", "analytics"],
+    enabled: !!primaryOrgId && isEnterprise(),
   });
 
   const { data: children, isLoading: childrenLoading } = useQuery<Organization[]>({
-    queryKey: ["/api/organizations", user?.organizationId, "children"],
-    enabled: !!user?.organizationId && isEnterprise(),
+    queryKey: ["/api/organizations", primaryOrgId, "children"],
+    enabled: !!primaryOrgId && isEnterprise(),
   });
 
   if (!isEnterprise()) {
@@ -197,7 +197,7 @@ export default function EnterprisePage() {
           Enterprise Dashboard
         </h1>
         <p className="text-sm text-muted-foreground mt-1" data-testid="text-enterprise-subtitle">
-          Rollup analytics across {org?.name || "your organization"} and all child chapters
+          Rollup analytics across {primaryOrg?.name || "your organization"} and all child chapters
         </p>
       </div>
 

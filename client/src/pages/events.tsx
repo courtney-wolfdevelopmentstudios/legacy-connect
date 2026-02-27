@@ -41,9 +41,7 @@ function EventCard({ event, members }: { event: Event; members: User[] }) {
   const attendMutation = useMutation({
     mutationFn: () => apiRequest("POST", `/api/events/${event.id}/attend`),
     onSuccess: () => {
-      if (user?.organizationId) {
-        queryClient.invalidateQueries({ queryKey: ["/api/organizations", user.organizationId, "events"] });
-      }
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
     },
   });
 
@@ -111,8 +109,8 @@ function EventCard({ event, members }: { event: Event; members: User[] }) {
 export default function EventsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const { canAccessEvents, tier } = useTierAccess();
-  const orgId = user?.organizationId;
+  const { canAccessEvents, tier, activeOrgId } = useTierAccess();
+  const orgId = activeOrgId;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";

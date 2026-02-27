@@ -47,8 +47,8 @@ function getYearLabel(yearType: string, fiscalStart?: string | null, fiscalEnd?:
 
 export default function GivingPage() {
   const { user } = useAuth();
-  const { canAccessGiving, tier } = useTierAccess();
-  const orgId = user?.organizationId;
+  const { canAccessGiving, tier, activeOrgId } = useTierAccess();
+  const orgId = activeOrgId;
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [isRecurring, setIsRecurring] = useState(false);

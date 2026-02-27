@@ -11,19 +11,28 @@ const TIER_HIERARCHY: Record<string, number> = {
 export function useTierAccess() {
   const { user } = useAuth();
 
-  const { data: org } = useQuery<Organization>({
-    queryKey: ["/api/organizations", user?.organizationId],
-    enabled: !!user?.organizationId,
+  const primaryOrgId = user?.organizationId;
+  const activeOrgId = (user as any)?.activeOrganizationId || primaryOrgId;
+
+  const { data: primaryOrg } = useQuery<Organization>({
+    queryKey: ["/api/organizations", primaryOrgId],
+    enabled: !!primaryOrgId,
   });
 
-  const tier = org?.tier || "basic";
-  const tierLevel = TIER_HIERARCHY[tier] ?? 0;
+  const { data: activeOrg } = useQuery<Organization>({
+    queryKey: ["/api/organizations", activeOrgId],
+    enabled: !!activeOrgId && activeOrgId !== primaryOrgId,
+  });
 
-  const hasTier = (minTier: string) => tierLevel >= (TIER_HIERARCHY[minTier] ?? 0);
+  const org = activeOrgId !== primaryOrgId && activeOrg ? activeOrg : primaryOrg;
+  const primaryTier = primaryOrg?.tier || "basic";
+  const primaryTierLevel = TIER_HIERARCHY[primaryTier] ?? 0;
+
+  const hasTier = (minTier: string) => primaryTierLevel >= (TIER_HIERARCHY[minTier] ?? 0);
 
   return {
-    tier,
-    tierLevel,
+    tier: primaryTier,
+    tierLevel: primaryTierLevel,
     hasTier,
     canAccessEvents: () => hasTier("professional"),
     canAccessGiving: () => hasTier("professional"),
@@ -33,5 +42,8 @@ export function useTierAccess() {
     canAccessMultiChapter: () => hasTier("enterprise"),
     canAccessApiAccess: () => hasTier("enterprise"),
     org,
+    primaryOrg,
+    activeOrgId,
+    primaryOrgId,
   };
 }

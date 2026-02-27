@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Search, GraduationCap, MapPin, Briefcase, Grid, List, UserCheck } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTierAccess } from "@/hooks/use-tier";
 import { Link } from "wouter";
 import type { User } from "@shared/schema";
 
@@ -120,7 +121,8 @@ function MemberGrid({ members, layout }: { members: User[]; layout: "grid" | "li
 
 export default function MembersPage() {
   const { user } = useAuth();
-  const orgId = user?.organizationId;
+  const { activeOrgId } = useTierAccess();
+  const orgId = activeOrgId;
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [layout, setLayout] = useState<"grid" | "list">("grid");

@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Heart, MessageCircle, Send, Image as ImageIcon, Smile, X, Trash2, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Post, User } from "@shared/schema";
@@ -40,9 +41,6 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
     mutationFn: () => apiRequest("POST", `/api/posts/${post.id}/like`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
-      if (user?.organizationId) {
-        queryClient.invalidateQueries({ queryKey: ["/api/organizations", user.organizationId, "posts"] });
-      }
     },
   });
 
@@ -172,6 +170,7 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
 export default function FeedPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { activeOrgId } = useTierAccess();
   const [newPost, setNewPost] = useState("");
   const [selectedTopic, setSelectedTopic] = useState("main");
   const [filterTopic, setFilterTopic] = useState("main");
@@ -182,7 +181,7 @@ export default function FeedPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const orgId = user?.organizationId;
+  const orgId = activeOrgId;
   const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
 
   const { data: postsData, isLoading: postsLoading } = useQuery<Post[]>({
