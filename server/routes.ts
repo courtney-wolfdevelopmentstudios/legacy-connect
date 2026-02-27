@@ -145,12 +145,18 @@ export async function registerRoutes(
     res.status(201).json(message);
   });
 
-  app.get("/api/organizations/:orgId/donations", async (req, res) => {
+  app.get("/api/organizations/:orgId/donations", requireAuth, async (req, res) => {
+    if (req.user!.status !== "alumni") {
+      return res.status(403).json({ message: "Only alumni professionals can view donations" });
+    }
     const donationsData = await storage.getDonationsByOrganization(req.params.orgId);
     res.json(donationsData);
   });
 
   app.post("/api/donations", requireAuth, async (req, res) => {
+    if (req.user!.status !== "alumni") {
+      return res.status(403).json({ message: "Only alumni professionals can make donations" });
+    }
     const donation = await storage.createDonation({
       ...req.body,
       donorId: req.user!.id,

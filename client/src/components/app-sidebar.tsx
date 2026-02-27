@@ -18,12 +18,11 @@ import { Button } from "@/components/ui/button";
 import { useAuth, useLogout } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
 
-const navItems = [
+const baseNavItems = [
   { title: "Feed", url: "/feed", icon: Newspaper },
   { title: "Members", url: "/members", icon: Users },
   { title: "Events", url: "/events", icon: Calendar },
   { title: "Messages", url: "/messages", icon: MessageSquare },
-  { title: "Giving", url: "/giving", icon: Heart },
   { title: "Profile", url: "/profile", icon: User },
 ];
 
@@ -32,6 +31,10 @@ export function AppSidebar() {
   const { user } = useAuth();
   const logout = useLogout();
   const { theme, toggleTheme } = useTheme();
+
+  const navItems = user?.status === "alumni"
+    ? [...baseNavItems.slice(0, 4), { title: "Giving", url: "/giving", icon: Heart }, ...baseNavItems.slice(4)]
+    : baseNavItems;
 
   const initials = user
     ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`

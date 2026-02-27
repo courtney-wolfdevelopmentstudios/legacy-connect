@@ -31,6 +31,7 @@ function ThemeToggle() {
 }
 
 function AuthenticatedLayout() {
+  const { user } = useAuth();
   return (
     <SidebarProvider>
       <div className="flex h-screen w-full">
@@ -46,7 +47,9 @@ function AuthenticatedLayout() {
               <Route path="/members" component={MembersPage} />
               <Route path="/events" component={EventsPage} />
               <Route path="/messages" component={MessagesPage} />
-              <Route path="/giving" component={GivingPage} />
+              <Route path="/giving">
+                {user?.status === "alumni" ? <GivingPage /> : <Redirect to="/feed" />}
+              </Route>
               <Route path="/profile/:id" component={ProfilePage} />
               <Route path="/profile" component={ProfilePage} />
               <Route path="/">
