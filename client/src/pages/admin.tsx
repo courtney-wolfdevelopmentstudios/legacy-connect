@@ -14,7 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Users, Building2, BarChart3, DollarSign, Newspaper,
   Calendar, TrendingUp, Search, Trash2, Shield,
-  GraduationCap, UserCheck, AlertTriangle
+  GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles
 } from "lucide-react";
 import type { Organization, User } from "@shared/schema";
 
@@ -66,6 +66,21 @@ function StatCard({ title, value, subtitle, icon: Icon }: { title: string; value
       </CardContent>
     </Card>
   );
+}
+
+function getTierBadgeVariant(tier: string): "default" | "secondary" | "destructive" | "outline" {
+  if (tier === "enterprise") return "destructive";
+  if (tier === "professional") return "default";
+  return "secondary";
+}
+
+function getTierLabel(tier: string) {
+  const labels: Record<string, string> = {
+    basic: "Basic",
+    professional: "Professional",
+    enterprise: "Enterprise",
+  };
+  return labels[tier] || tier;
 }
 
 function getRoleLabel(role: string) {
@@ -156,6 +171,33 @@ export default function AdminPage() {
     onError: () => toast({ title: "Failed to delete user", variant: "destructive" }),
   });
 
+  const updateOrgTier = useMutation({
+    mutationFn: ({ id, tier }: { id: string; tier: string }) =>
+      apiRequest("PATCH", `/api/admin/organizations/${id}/tier`, { tier }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
+      toast({ title: "Tier updated successfully" });
+    },
+    onError: () => toast({ title: "Failed to update tier", variant: "destructive" }),
+  });
+
+  const updateOrgParent = useMutation({
+    mutationFn: ({ id, parentOrganizationId }: { id: string; parentOrganizationId: string | null }) =>
+      apiRequest("PATCH", `/api/admin/organizations/${id}/parent`, { parentOrganizationId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
+      toast({ title: "Parent organization updated successfully" });
+    },
+    onError: (error: any) => {
+      const message = error?.message || "Failed to update parent organization";
+      toast({ title: message, variant: "destructive" });
+    },
+  });
+
   const filteredUsers = (allUsers || []).filter((u) => {
     const matchesSearch =
       !searchQuery ||
@@ -242,7 +284,11 @@ export default function AdminPage() {
                       <div className="flex items-center gap-2">
                         <p className="font-medium truncate">{org.name}</p>
                         <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
-                        <Badge variant="outline">{org.tier}</Badge>
+                        <Badge variant={getTierBadgeVariant(org.tier)}>
+                          {org.tier === "enterprise" && <Crown className="w-3 h-3 mr-1" />}
+                          {org.tier === "professional" && <Sparkles className="w-3 h-3 mr-1" />}
+                          {getTierLabel(org.tier)}
+                        </Badge>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
                         <span>{org.memberCount} members</span>
@@ -383,57 +429,122 @@ export default function AdminPage() {
 
         <TabsContent value="organizations" className="space-y-4 mt-6">
           <div className="space-y-3">
-            {analytics?.orgStats.map((org) => (
-              <Card key={org.id} data-testid={`org-card-${org.id}`}>
-                <CardContent className="p-5">
-                  <div className="flex items-start gap-4">
-                    <div className="flex-shrink-0">
-                      {org.logo ? (
-                        <img src={org.logo} alt={org.name} className="w-14 h-14 rounded-lg object-cover" />
-                      ) : (
-                        <div className="w-14 h-14 rounded-lg bg-primary/10 flex items-center justify-center">
-                          <Building2 className="w-7 h-7 text-primary" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-semibold text-lg">{org.name}</h3>
-                        <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
-                        <Badge variant="outline">{org.tier}</Badge>
+            {analytics?.orgStats.map((org) => {
+              const fullOrg = allOrgs?.find((o) => o.id === org.id);
+              const parentOrg = fullOrg?.parentOrganizationId
+                ? allOrgs?.find((o) => o.id === fullOrg.parentOrganizationId)
+                : null;
+              const enterpriseOrgs = (allOrgs || []).filter(
+                (o) => o.tier === "enterprise" && o.id !== org.id
+              );
+
+              return (
+                <Card key={org.id} data-testid={`org-card-${org.id}`}>
+                  <CardContent className="p-5">
+                    <div className="flex items-start gap-4">
+                      <div className="flex-shrink-0">
+                        {org.logo ? (
+                          <img src={org.logo} alt={org.name} className="w-14 h-14 rounded-lg object-cover" />
+                        ) : (
+                          <div className="w-14 h-14 rounded-lg bg-primary/10 flex items-center justify-center">
+                            <Building2 className="w-7 h-7 text-primary" />
+                          </div>
+                        )}
                       </div>
-                      <p className="text-sm text-muted-foreground mt-1">/{org.slug}</p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mt-3">
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">{org.memberCount}</p>
-                          <p className="text-xs text-muted-foreground">Members</p>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-semibold text-lg">{org.name}</h3>
+                          <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
+                          <Badge variant={getTierBadgeVariant(org.tier)} data-testid={`badge-tier-${org.id}`}>
+                            {org.tier === "enterprise" && <Crown className="w-3 h-3 mr-1" />}
+                            {org.tier === "professional" && <Sparkles className="w-3 h-3 mr-1" />}
+                            {getTierLabel(org.tier)}
+                          </Badge>
                         </div>
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">{org.alumniCount}</p>
-                          <p className="text-xs text-muted-foreground">Alumni</p>
+                        <p className="text-sm text-muted-foreground mt-1">/{org.slug}</p>
+
+                        {parentOrg && (
+                          <p className="text-xs text-muted-foreground mt-1" data-testid={`text-parent-org-${org.id}`}>
+                            Child of: {parentOrg.name}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Tier:</span>
+                            <Select
+                              value={org.tier}
+                              onValueChange={(tier) => updateOrgTier.mutate({ id: org.id, tier })}
+                            >
+                              <SelectTrigger className="w-[150px] h-8 text-xs" data-testid={`select-tier-${org.id}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="basic">Basic</SelectItem>
+                                <SelectItem value="professional">Professional</SelectItem>
+                                <SelectItem value="enterprise">Enterprise</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Parent:</span>
+                            <Select
+                              value={fullOrg?.parentOrganizationId || "none"}
+                              onValueChange={(val) =>
+                                updateOrgParent.mutate({
+                                  id: org.id,
+                                  parentOrganizationId: val === "none" ? null : val,
+                                })
+                              }
+                            >
+                              <SelectTrigger className="w-[180px] h-8 text-xs" data-testid={`select-parent-${org.id}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="none">No Parent</SelectItem>
+                                {enterpriseOrgs.map((eo) => (
+                                  <SelectItem key={eo.id} value={eo.id}>
+                                    {eo.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">{org.studentCount}</p>
-                          <p className="text-xs text-muted-foreground">Students</p>
-                        </div>
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">{org.postCount}</p>
-                          <p className="text-xs text-muted-foreground">Posts</p>
-                        </div>
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">{org.eventCount}</p>
-                          <p className="text-xs text-muted-foreground">Events</p>
-                        </div>
-                        <div className="text-center p-2 rounded-md bg-muted/50">
-                          <p className="text-lg font-bold">${(org.totalRevenue / 100).toLocaleString()}</p>
-                          <p className="text-xs text-muted-foreground">Revenue</p>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mt-3">
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">{org.memberCount}</p>
+                            <p className="text-xs text-muted-foreground">Members</p>
+                          </div>
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">{org.alumniCount}</p>
+                            <p className="text-xs text-muted-foreground">Alumni</p>
+                          </div>
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">{org.studentCount}</p>
+                            <p className="text-xs text-muted-foreground">Students</p>
+                          </div>
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">{org.postCount}</p>
+                            <p className="text-xs text-muted-foreground">Posts</p>
+                          </div>
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">{org.eventCount}</p>
+                            <p className="text-xs text-muted-foreground">Events</p>
+                          </div>
+                          <div className="text-center p-2 rounded-md bg-muted/50">
+                            <p className="text-lg font-bold">${(org.totalRevenue / 100).toLocaleString()}</p>
+                            <p className="text-xs text-muted-foreground">Revenue</p>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              );
+            })}
             {(!analytics?.orgStats || analytics.orgStats.length === 0) && (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground">

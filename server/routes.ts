@@ -82,6 +82,24 @@ function requireAuth(req: any, res: any, next: any) {
   next();
 }
 
+const TIER_LEVELS: Record<string, number> = { basic: 0, professional: 1, enterprise: 2 };
+
+function requireTier(minTier: string) {
+  return async (req: any, res: any, next: any) => {
+    if (!req.user) return res.status(401).json({ message: "Not authenticated" });
+    if (req.user.role === "super_admin") return next();
+    const org = await storage.getOrganization(req.user.organizationId);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    const orgLevel = TIER_LEVELS[org.tier] ?? 0;
+    const requiredLevel = TIER_LEVELS[minTier] ?? 0;
+    if (orgLevel < requiredLevel) {
+      const tierName = minTier.charAt(0).toUpperCase() + minTier.slice(1);
+      return res.status(403).json({ message: `This feature requires a ${tierName} plan`, requiredTier: minTier, currentTier: org.tier });
+    }
+    next();
+  };
+}
+
 const ALLOWED_USER_UPDATE_FIELDS = [
   "firstName", "lastName", "bio", "title", "major", "graduationYear",
   "pronouns", "location", "isMentorAvailable", "avatar", "resume", "experience", "socials",
@@ -188,7 +206,7 @@ export async function registerRoutes(
     res.json(org);
   });
 
-  app.post("/api/organizations/:id/logo", requireAuth, logoUpload.single("logo"), async (req, res) => {
+  app.post("/api/organizations/:id/logo", requireAuth, requireTier("professional"), logoUpload.single("logo"), async (req, res) => {
     const user = req.user!;
     if (user.role !== "president") {
       return res.status(403).json({ message: "Only the chapter president can update the logo" });
@@ -307,12 +325,12 @@ export async function registerRoutes(
     res.status(201).json(comment);
   });
 
-  app.get("/api/organizations/:orgId/events", async (req, res) => {
+  app.get("/api/organizations/:orgId/events", requireAuth, requireTier("professional"), async (req, res) => {
     const eventsData = await storage.getEventsByOrganization(req.params.orgId);
     res.json(eventsData);
   });
 
-  app.post("/api/events", requireAuth, async (req, res) => {
+  app.post("/api/events", requireAuth, requireTier("professional"), async (req, res) => {
     const event = await storage.createEvent({
       ...req.body,
       hostId: req.user!.id,
@@ -376,7 +394,7 @@ export async function registerRoutes(
     res.status(201).json(message);
   });
 
-  app.get("/api/organizations/:orgId/donations", requireAuth, async (req, res) => {
+  app.get("/api/organizations/:orgId/donations", requireAuth, requireTier("professional"), async (req, res) => {
     if (req.user!.status !== "alumni") {
       return res.status(403).json({ message: "Only alumni professionals can view donations" });
     }
@@ -384,7 +402,7 @@ export async function registerRoutes(
     res.json(donationsData);
   });
 
-  app.post("/api/donations", requireAuth, async (req, res) => {
+  app.post("/api/donations", requireAuth, requireTier("professional"), async (req, res) => {
     if (req.user!.status !== "alumni") {
       return res.status(403).json({ message: "Only alumni professionals can make donations" });
     }
@@ -522,6 +540,150 @@ export async function registerRoutes(
     }
     await storage.deleteUser(req.params.id);
     res.json({ success: true });
+  });
+
+  app.patch("/api/admin/organizations/:id/tier", requireAuth, requireSuperAdmin, async (req, res) => {
+    const { tier } = req.body;
+    const validTiers = ["basic", "professional", "enterprise"];
+    if (!tier || !validTiers.includes(tier)) {
+      return res.status(400).json({ message: "Invalid tier. Must be basic, professional, or enterprise" });
+    }
+    const updated = await storage.updateOrganization(req.params.id, { tier });
+    if (!updated) return res.status(404).json({ message: "Organization not found" });
+    res.json(updated);
+  });
+
+  app.patch("/api/admin/organizations/:id/parent", requireAuth, requireSuperAdmin, async (req, res) => {
+    const { parentOrganizationId } = req.body;
+    if (parentOrganizationId) {
+      const parentOrg = await storage.getOrganization(parentOrganizationId);
+      if (!parentOrg) return res.status(404).json({ message: "Parent organization not found" });
+      if (parentOrg.tier !== "enterprise") {
+        return res.status(400).json({ message: "Parent organization must be on an Enterprise plan" });
+      }
+      if (parentOrganizationId === req.params.id) {
+        return res.status(400).json({ message: "Organization cannot be its own parent" });
+      }
+    }
+    const updated = await storage.updateOrganization(req.params.id, {
+      parentOrganizationId: parentOrganizationId || null,
+    });
+    if (!updated) return res.status(404).json({ message: "Organization not found" });
+    res.json(updated);
+  });
+
+  app.get("/api/organizations/:orgId/children", requireAuth, requireTier("enterprise"), async (req, res) => {
+    const children = await storage.getChildOrganizations(req.params.orgId);
+    res.json(children);
+  });
+
+  app.get("/api/organizations/:orgId/rollup/analytics", requireAuth, requireTier("enterprise"), async (req, res) => {
+    const children = await storage.getChildOrganizations(req.params.orgId);
+    const allOrgIds = [req.params.orgId, ...children.map(c => c.id)];
+
+    const [allUsers, allPosts, allEvents, allDonations] = await Promise.all([
+      storage.getAllUsers(),
+      storage.getAllPosts(),
+      storage.getAllEvents(),
+      storage.getAllDonations(),
+    ]);
+
+    const parentOrg = await storage.getOrganization(req.params.orgId);
+    const orgStats = allOrgIds.map(orgId => {
+      const orgUsers = allUsers.filter(u => u.organizationId === orgId);
+      const orgPosts = allPosts.filter(p => p.organizationId === orgId);
+      const orgEvents = allEvents.filter(e => e.organizationId === orgId);
+      const orgDonations = allDonations.filter(d => d.organizationId === orgId);
+      const org = orgId === req.params.orgId ? parentOrg : children.find(c => c.id === orgId);
+      return {
+        organizationId: orgId,
+        organizationName: org?.name || "Unknown Chapter",
+        memberCount: orgUsers.length,
+        postCount: orgPosts.length,
+        eventCount: orgEvents.length,
+        donationCount: orgDonations.length,
+        totalRevenue: orgDonations.reduce((sum, d) => sum + d.amount, 0),
+      };
+    });
+
+    const totals = orgStats.reduce((acc, s) => ({
+      totalMembers: acc.totalMembers + s.memberCount,
+      totalPosts: acc.totalPosts + s.postCount,
+      totalEvents: acc.totalEvents + s.eventCount,
+      totalDonations: acc.totalDonations + s.donationCount,
+      totalRevenue: acc.totalRevenue + s.totalRevenue,
+    }), { totalMembers: 0, totalPosts: 0, totalEvents: 0, totalDonations: 0, totalRevenue: 0 });
+
+    res.json({ totals, chapters: orgStats });
+  });
+
+  app.post("/api/organizations/:orgId/children", requireAuth, requireSuperAdmin, async (req, res) => {
+    const parentOrg = await storage.getOrganization(req.params.orgId);
+    if (!parentOrg) return res.status(404).json({ message: "Parent organization not found" });
+    if (parentOrg.tier !== "enterprise") {
+      return res.status(400).json({ message: "Only Enterprise organizations can have child chapters" });
+    }
+    const { childOrganizationId } = req.body;
+    if (!childOrganizationId) return res.status(400).json({ message: "childOrganizationId is required" });
+    const childOrg = await storage.getOrganization(childOrganizationId);
+    if (!childOrg) return res.status(404).json({ message: "Child organization not found" });
+    const updated = await storage.updateOrganization(childOrganizationId, {
+      parentOrganizationId: req.params.orgId,
+    });
+    res.json(updated);
+  });
+
+  app.get("/api/users/:id/organizations", requireAuth, async (req, res) => {
+    const userOrgs = await storage.getUserOrganizations(req.params.id);
+    const orgs = await Promise.all(
+      userOrgs.map(async (uo) => {
+        const org = await storage.getOrganization(uo.organizationId);
+        return { ...uo, organization: org };
+      })
+    );
+    res.json(orgs);
+  });
+
+  app.post("/api/users/:id/organizations", requireAuth, requireTier("enterprise"), async (req, res) => {
+    const { organizationId, role } = req.body;
+    if (!organizationId) return res.status(400).json({ message: "organizationId is required" });
+    const targetUser = await storage.getUser(req.params.id);
+    if (!targetUser) return res.status(404).json({ message: "User not found" });
+    const existing = await storage.getUserOrganizations(req.params.id);
+    if (existing.some(uo => uo.organizationId === organizationId)) {
+      return res.status(400).json({ message: "User is already a member of this organization" });
+    }
+    const result = await storage.addUserToOrganization({
+      userId: req.params.id,
+      organizationId,
+      role: role || "member",
+    });
+    res.status(201).json(result);
+  });
+
+  app.delete("/api/users/:id/organizations/:orgId", requireAuth, async (req, res) => {
+    await storage.removeUserFromOrganization(req.params.id, req.params.orgId);
+    res.json({ message: "Removed from organization" });
+  });
+
+  app.post("/api/users/switch-chapter", requireAuth, async (req, res) => {
+    const { organizationId } = req.body;
+    if (!organizationId) return res.status(400).json({ message: "organizationId is required" });
+    const user = req.user!;
+    const userOrgs = await storage.getUserOrganizations(user.id);
+    const isValidOrg = user.organizationId === organizationId || userOrgs.some(uo => uo.organizationId === organizationId);
+    if (!isValidOrg) {
+      return res.status(403).json({ message: "You do not belong to this organization" });
+    }
+    const org = await storage.getOrganization(organizationId);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    (req.session as any).activeOrganizationId = organizationId;
+    res.json({ activeOrganizationId: organizationId, organization: org });
+  });
+
+  app.get("/api/users/active-chapter", requireAuth, async (req, res) => {
+    const activeOrgId = (req.session as any).activeOrganizationId || req.user!.organizationId;
+    res.json({ activeOrganizationId: activeOrgId });
   });
 
   return httpServer;

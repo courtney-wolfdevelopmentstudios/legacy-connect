@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Calendar, MapPin, Clock, Users, Video, Plus, CheckCircle, Trash2, AlertTriangle } from "lucide-react";
+import { Calendar, MapPin, Clock, Users, Video, Plus, CheckCircle, Trash2, AlertTriangle, Lock } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useForm } from "react-hook-form";
@@ -110,19 +111,21 @@ function EventCard({ event, members }: { event: Event; members: User[] }) {
 export default function EventsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const { canAccessEvents, tier } = useTierAccess();
   const orgId = user?.organizationId;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false);
   const isAdmin = user?.role === "president" || user?.role === "admin" || user?.role === "super_admin";
+  const hasAccess = canAccessEvents();
 
   const { data: eventsData, isLoading } = useQuery<Event[]>({
     queryKey: ["/api/organizations", orgId, "events"],
-    enabled: !!orgId,
+    enabled: !!orgId && hasAccess,
   });
 
   const { data: members = [] } = useQuery<User[]>({
     queryKey: ["/api/organizations", orgId, "members"],
-    enabled: !!orgId,
+    enabled: !!orgId && hasAccess,
   });
 
   const form = useForm({
@@ -153,6 +156,32 @@ export default function EventsPage() {
       toast({ title: "Error", description: "Failed to delete events.", variant: "destructive" });
     },
   });
+
+  if (!hasAccess) {
+    return (
+      <div className="max-w-3xl mx-auto p-4 sm:p-6">
+        <Card>
+          <CardContent className="p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-md bg-muted flex items-center justify-center mx-auto">
+              <Lock className="w-7 h-7 text-muted-foreground" />
+            </div>
+            <div>
+              <h2 className="text-xl font-semibold" data-testid="text-events-locked">Events Calendar</h2>
+              <p className="text-muted-foreground text-sm mt-1">
+                The Events Calendar is available on the Professional plan and above.
+              </p>
+            </div>
+            <Badge variant="secondary" data-testid="badge-current-tier">
+              Current plan: {tier.charAt(0).toUpperCase() + tier.slice(1)}
+            </Badge>
+            <p className="text-sm text-muted-foreground">
+              Upgrade to Professional to create and manage events for your chapter.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const now = new Date();
   const upcoming = (eventsData || []).filter((e) => new Date(e.date) >= now);

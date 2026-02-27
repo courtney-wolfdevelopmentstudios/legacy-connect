@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { eq, and, or, desc, asc } from "drizzle-orm";
 import {
-  users, organizations, posts, comments, events, messages, donations,
+  users, organizations, posts, comments, events, messages, donations, userOrganizations,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type Post, type InsertPost,
@@ -9,6 +9,7 @@ import {
   type Event, type InsertEvent,
   type Message, type InsertMessage,
   type Donation, type InsertDonation,
+  type UserOrganization, type InsertUserOrganization,
 } from "@shared/schema";
 import { sql } from "drizzle-orm";
 
@@ -53,6 +54,11 @@ export interface IStorage {
   deleteUser(id: string): Promise<void>;
   deleteAllPostsByOrganization(orgId: string): Promise<void>;
   deleteAllEventsByOrganization(orgId: string): Promise<void>;
+
+  getChildOrganizations(parentOrgId: string): Promise<Organization[]>;
+  getUserOrganizations(userId: string): Promise<UserOrganization[]>;
+  addUserToOrganization(data: InsertUserOrganization): Promise<UserOrganization>;
+  removeUserFromOrganization(userId: string, orgId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -253,6 +259,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(id: string): Promise<void> {
+    await db.delete(userOrganizations).where(eq(userOrganizations.userId, id));
     await db.delete(comments).where(eq(comments.authorId, id));
     await db.delete(messages).where(or(eq(messages.senderId, id), eq(messages.receiverId, id)));
     await db.delete(donations).where(eq(donations.donorId, id));
@@ -262,6 +269,25 @@ export class DatabaseStorage implements IStorage {
     }
     await db.delete(posts).where(eq(posts.authorId, id));
     await db.delete(users).where(eq(users.id, id));
+  }
+
+  async getChildOrganizations(parentOrgId: string): Promise<Organization[]> {
+    return db.select().from(organizations).where(eq(organizations.parentOrganizationId, parentOrgId));
+  }
+
+  async getUserOrganizations(userId: string): Promise<UserOrganization[]> {
+    return db.select().from(userOrganizations).where(eq(userOrganizations.userId, userId));
+  }
+
+  async addUserToOrganization(data: InsertUserOrganization): Promise<UserOrganization> {
+    const [result] = await db.insert(userOrganizations).values(data).returning();
+    return result;
+  }
+
+  async removeUserFromOrganization(userId: string, orgId: string): Promise<void> {
+    await db.delete(userOrganizations).where(
+      and(eq(userOrganizations.userId, userId), eq(userOrganizations.organizationId, orgId))
+    );
   }
 }
 

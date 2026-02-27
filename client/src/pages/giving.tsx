@@ -10,8 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Heart, DollarSign, TrendingUp, Users, Repeat, Settings, Calendar, Building } from "lucide-react";
+import { Heart, DollarSign, TrendingUp, Users, Repeat, Settings, Calendar, Building, Lock } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Donation, Organization } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
@@ -46,6 +47,7 @@ function getYearLabel(yearType: string, fiscalStart?: string | null, fiscalEnd?:
 
 export default function GivingPage() {
   const { user } = useAuth();
+  const { canAccessGiving, tier } = useTierAccess();
   const orgId = user?.organizationId;
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
@@ -55,6 +57,7 @@ export default function GivingPage() {
   const [editYearType, setEditYearType] = useState("calendar");
   const [editFiscalStart, setEditFiscalStart] = useState("07-01");
   const [editFiscalEnd, setEditFiscalEnd] = useState("06-30");
+  const hasAccess = canAccessGiving();
 
   const { data: org } = useQuery<Organization>({
     queryKey: ["/api/organizations", orgId],
@@ -63,7 +66,7 @@ export default function GivingPage() {
 
   const { data: donations, isLoading } = useQuery<Donation[]>({
     queryKey: ["/api/organizations", orgId, "donations"],
-    enabled: !!orgId,
+    enabled: !!orgId && hasAccess,
   });
 
   const donateMutation = useMutation({
@@ -125,6 +128,32 @@ export default function GivingPage() {
       fiscalYearEnd: editFiscalEnd,
     });
   };
+
+  if (!hasAccess) {
+    return (
+      <div className="max-w-4xl mx-auto p-4 sm:p-6">
+        <Card>
+          <CardContent className="p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-md bg-muted flex items-center justify-center mx-auto">
+              <Lock className="w-7 h-7 text-muted-foreground" />
+            </div>
+            <div>
+              <h2 className="text-xl font-semibold" data-testid="text-giving-locked">Giving & Donations</h2>
+              <p className="text-muted-foreground text-sm mt-1">
+                The Giving page is available on the Professional plan and above.
+              </p>
+            </div>
+            <Badge variant="secondary" data-testid="badge-current-tier">
+              Current plan: {tier.charAt(0).toUpperCase() + tier.slice(1)}
+            </Badge>
+            <p className="text-sm text-muted-foreground">
+              Upgrade to Professional to accept donations and track giving for your chapter.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">

@@ -21,6 +21,7 @@ import MessagesPage from "@/pages/messages";
 import GivingPage from "@/pages/giving";
 import ProfilePage from "@/pages/profile";
 import AdminPage from "@/pages/admin";
+import EnterprisePage from "@/pages/enterprise";
 
 function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
@@ -54,6 +55,7 @@ function AuthenticatedLayout() {
               <Route path="/admin">
                 {user?.role === "super_admin" ? <AdminPage /> : <Redirect to="/feed" />}
               </Route>
+              <Route path="/enterprise" component={EnterprisePage} />
               <Route path="/profile/:id" component={ProfilePage} />
               <Route path="/profile" component={ProfilePage} />
               <Route path="/">

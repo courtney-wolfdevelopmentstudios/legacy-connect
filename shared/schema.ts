@@ -17,6 +17,7 @@ export const organizations = pgTable("organizations", {
   givingYearType: text("giving_year_type").notNull().default("calendar"),
   fiscalYearStart: text("fiscal_year_start").default("07-01"),
   fiscalYearEnd: text("fiscal_year_end").default("06-30"),
+  parentOrganizationId: varchar("parent_organization_id"),
 });
 
 export const users = pgTable("users", {
@@ -109,6 +110,14 @@ export const donations = pgTable("donations", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+export const userOrganizations = pgTable("user_organizations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  role: text("role").notNull().default("member"),
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
+});
+
 export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export const insertPostSchema = createInsertSchema(posts).omit({ id: true, createdAt: true, likes: true });
@@ -116,6 +125,7 @@ export const insertCommentSchema = createInsertSchema(comments).omit({ id: true,
 export const insertEventSchema = createInsertSchema(events).omit({ id: true, createdAt: true, attendees: true });
 export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true, read: true });
 export const insertDonationSchema = createInsertSchema(donations).omit({ id: true, createdAt: true });
+export const insertUserOrganizationSchema = createInsertSchema(userOrganizations).omit({ id: true, joinedAt: true });
 
 export type Organization = typeof organizations.$inferSelect;
 export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
@@ -131,3 +141,5 @@ export type Message = typeof messages.$inferSelect;
 export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Donation = typeof donations.$inferSelect;
 export type InsertDonation = z.infer<typeof insertDonationSchema>;
+export type UserOrganization = typeof userOrganizations.$inferSelect;
+export type InsertUserOrganization = z.infer<typeof insertUserOrganizationSchema>;

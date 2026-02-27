@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X, Shield } from "lucide-react";
+import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X, Shield, Building2, ChevronsUpDown } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -16,9 +16,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { useAuth, useLogout } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
+import { useTierAccess } from "@/hooks/use-tier";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Organization } from "@shared/schema";
@@ -40,12 +43,32 @@ export function AppSidebar() {
   const [newName, setNewName] = useState("");
   const logoInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: org } = useQuery<Organization>({
-    queryKey: ["/api/organizations", user?.organizationId],
-    enabled: !!user?.organizationId,
+  const { canAccessEvents, canAccessGiving, canAccessBranding, isEnterprise, org } = useTierAccess();
+
+  const { data: userOrgs } = useQuery<{ id: string; userId: string; organizationId: string; role: string; organization: Organization | null }[]>({
+    queryKey: ["/api/users", user?.id, "organizations"],
+    enabled: !!user?.id && isEnterprise(),
   });
 
+  const switchChapter = useMutation({
+    mutationFn: (organizationId: string) => apiRequest("POST", "/api/users/switch-chapter", { organizationId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      window.location.reload();
+    },
+  });
+
+  const allChapters = [
+    ...(org ? [{ id: org.id, name: org.name, isPrimary: true }] : []),
+    ...(userOrgs?.filter(uo => uo.organization && uo.organizationId !== user?.organizationId).map(uo => ({
+      id: uo.organizationId,
+      name: uo.organization!.name,
+      isPrimary: false,
+    })) || []),
+  ];
+
   const isAdmin = user?.role === "president";
+  const canBrand = canAccessBranding();
 
   const updateName = useMutation({
     mutationFn: (name: string) => apiRequest("PATCH", `/api/organizations/${user!.organizationId}`, { name }),
@@ -74,9 +97,20 @@ export function AppSidebar() {
 
   const isSuperAdmin = user?.role === "super_admin";
 
-  let navItems = user?.status === "alumni"
-    ? [...baseNavItems.slice(0, 4), { title: "Giving", url: "/giving", icon: Heart }, ...baseNavItems.slice(4)]
-    : [...baseNavItems];
+  let navItems = [...baseNavItems];
+
+  if (!canAccessEvents()) {
+    navItems = navItems.filter((item) => item.title !== "Events");
+  }
+
+  if (user?.status === "alumni" && canAccessGiving()) {
+    const profileIdx = navItems.findIndex((item) => item.title === "Profile");
+    navItems.splice(profileIdx, 0, { title: "Giving", url: "/giving", icon: Heart });
+  }
+
+  if (isEnterprise()) {
+    navItems.push({ title: "Enterprise", url: "/enterprise", icon: Building2 });
+  }
 
   if (isSuperAdmin) {
     navItems.push({ title: "Admin", url: "/admin", icon: Shield });
@@ -101,7 +135,7 @@ export function AppSidebar() {
                 <span className="text-primary-foreground font-bold text-sm">{orgInitials}</span>
               </div>
             )}
-            {isAdmin && (
+            {isAdmin && canBrand && (
               <>
                 <input
                   ref={logoInputRef}
@@ -164,7 +198,7 @@ export function AppSidebar() {
                 <Link href="/feed" data-testid="link-home">
                   <h2 className="font-semibold text-sm leading-snug break-words" data-testid="text-org-name">{orgName}</h2>
                 </Link>
-                {isAdmin && (
+                {isAdmin && canBrand && (
                   <Button
                     size="icon"
                     variant="ghost"
@@ -180,6 +214,38 @@ export function AppSidebar() {
             <p className="text-xs text-muted-foreground leading-tight">Community Platform</p>
           </div>
         </div>
+        {isEnterprise() && allChapters.length > 1 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="w-full mt-3 justify-between" data-testid="button-chapter-switcher">
+                <span className="truncate text-xs">{org?.name || "Select Chapter"}</span>
+                <ChevronsUpDown className="w-3 h-3 flex-shrink-0 ml-1 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuLabel className="text-xs">Switch Chapter</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {allChapters.map((chapter) => (
+                <DropdownMenuItem
+                  key={chapter.id}
+                  data-testid={`menu-chapter-${chapter.id}`}
+                  className={chapter.id === user?.organizationId ? "bg-accent" : ""}
+                  onClick={() => {
+                    if (chapter.id !== user?.organizationId) {
+                      switchChapter.mutate(chapter.id);
+                    }
+                  }}
+                >
+                  <Building2 className="w-3.5 h-3.5 mr-2 flex-shrink-0" />
+                  <span className="truncate text-sm">{chapter.name}</span>
+                  {chapter.isPrimary && (
+                    <Badge variant="secondary" className="ml-auto text-[10px]">Primary</Badge>
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </SidebarHeader>
       <SidebarSeparator />
       <SidebarContent>
