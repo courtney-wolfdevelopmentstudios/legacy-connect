@@ -12,9 +12,21 @@ import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
 import type { User } from "@shared/schema";
 
+const officerRoles = ["president", "vice_president", "secretary", "treasurer"];
+
+function getRoleLabel(role: string, status: string) {
+  const base =
+    role === "president" ? "President" :
+    role === "vice_president" ? "Vice President" :
+    role === "treasurer" ? "Treasurer" :
+    role === "secretary" ? "Secretary" : "";
+  if (!base) return "";
+  return status === "alumni" ? `Past ${base}` : base;
+}
+
 function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" }) {
   const initials = `${member.firstName?.[0] || ""}${member.lastName?.[0] || ""}`;
-  const roleLabel = member.role === "president" ? "President" : member.role === "vice_president" ? "Vice President" : member.role === "treasurer" ? "Treasurer" : member.role === "secretary" ? "Secretary" : "";
+  const roleLabel = getRoleLabel(member.role, member.status);
 
   if (layout === "list") {
     return (
@@ -31,12 +43,18 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
                 {member.isMentorAvailable && <Badge className="text-xs">Mentor</Badge>}
               </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1 flex-wrap">
+                {member.title && member.status === "alumni" && (
+                  <span className="flex items-center gap-1"><Briefcase className="w-3 h-3" />{member.title}</span>
+                )}
                 {member.major && <span className="flex items-center gap-1"><GraduationCap className="w-3 h-3" />{member.major}</span>}
                 {member.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{member.location}</span>}
+                {member.graduationYear && (
+                  <span className="text-muted-foreground">Class of {member.graduationYear}</span>
+                )}
               </div>
             </div>
             <Badge variant={member.status === "alumni" ? "default" : "outline"} className="text-xs capitalize flex-shrink-0">
-              {member.status}
+              {member.status === "alumni" ? "Alumni" : "Collegiate"}
             </Badge>
           </CardContent>
         </Card>
@@ -52,26 +70,40 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>
-          {member.title && (
+          {member.title && member.status === "alumni" && (
             <p className="text-xs text-muted-foreground mb-2">{member.title}</p>
           )}
           <div className="flex flex-col items-center gap-1.5">
             {roleLabel && <Badge variant="secondary" className="text-xs">{roleLabel}</Badge>}
-            <Badge variant={member.status === "alumni" ? "default" : "outline"} className="text-xs capitalize">{member.status}</Badge>
             {member.isMentorAvailable && (
               <Badge className="text-xs">
                 <UserCheck className="w-3 h-3 mr-1" />Mentor
               </Badge>
             )}
           </div>
-          {member.major && (
-            <p className="text-xs text-muted-foreground mt-3 flex items-center justify-center gap-1">
-              <GraduationCap className="w-3 h-3" />{member.major}
-            </p>
-          )}
+          <div className="mt-3 space-y-0.5">
+            {member.major && (
+              <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
+                <GraduationCap className="w-3 h-3" />{member.major}
+              </p>
+            )}
+            {member.graduationYear && (
+              <p className="text-xs text-muted-foreground">Class of {member.graduationYear}</p>
+            )}
+          </div>
         </CardContent>
       </Card>
     </Link>
+  );
+}
+
+function MemberGrid({ members, layout }: { members: User[]; layout: "grid" | "list" }) {
+  return (
+    <div className={layout === "grid" ? "grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" : "space-y-3"}>
+      {members.map((m) => (
+        <MemberCard key={m.id} member={m} layout={layout} />
+      ))}
+    </div>
   );
 }
 
@@ -90,20 +122,28 @@ export default function MembersPage() {
   const filtered = useMemo(() => {
     if (!members) return [];
     return members.filter((m) => {
-      const matchesSearch = `${m.firstName} ${m.lastName} ${m.major || ""}`.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch = `${m.firstName} ${m.lastName} ${m.major || ""} ${m.title || ""}`.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === "all" || m.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
   }, [members, search, statusFilter]);
 
-  const officers = filtered.filter((m) => ["president", "vice_president", "secretary", "treasurer"].includes(m.role));
-  const regularMembers = filtered.filter((m) => !["president", "vice_president", "secretary", "treasurer"].includes(m.role));
+  const collegiateMembers = filtered.filter((m) => m.status === "student");
+  const alumniProfessionals = filtered.filter((m) => m.status === "alumni");
+
+  const collegiateOfficers = collegiateMembers.filter((m) => officerRoles.includes(m.role));
+  const collegiateRegular = collegiateMembers.filter((m) => !officerRoles.includes(m.role));
+
+  const alumniOfficers = alumniProfessionals.filter((m) => officerRoles.includes(m.role));
+  const alumniRegular = alumniProfessionals.filter((m) => !officerRoles.includes(m.role));
 
   return (
     <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold" data-testid="text-members-title">Member Directory</h1>
-        <p className="text-muted-foreground text-sm">{filtered.length} members</p>
+        <p className="text-muted-foreground text-sm">
+          {filtered.length} members &middot; {collegiateMembers.length} collegiate &middot; {alumniProfessionals.length} alumni
+        </p>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -123,7 +163,7 @@ export default function MembersPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Members</SelectItem>
-            <SelectItem value="student">Students</SelectItem>
+            <SelectItem value="student">Collegiate</SelectItem>
             <SelectItem value="alumni">Alumni</SelectItem>
           </SelectContent>
         </Select>
@@ -161,34 +201,74 @@ export default function MembersPage() {
             </Card>
           ))}
         </div>
+      ) : filtered.length === 0 ? (
+        <Card>
+          <CardContent className="p-8 text-center">
+            <p className="text-muted-foreground" data-testid="text-no-members">No members found.</p>
+          </CardContent>
+        </Card>
       ) : (
-        <div className="space-y-8">
-          {officers.length > 0 && (
-            <div>
-              <h2 className="text-lg font-semibold mb-4" data-testid="text-officers-section">Leadership</h2>
-              <div className={layout === "grid" ? "grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" : "space-y-3"}>
-                {officers.map((m) => (
-                  <MemberCard key={m.id} member={m} layout={layout} />
-                ))}
+        <div className="space-y-10">
+          {collegiateMembers.length > 0 && (
+            <section>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                  <GraduationCap className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold" data-testid="text-collegiate-section">Collegiate Members</h2>
+                  <p className="text-xs text-muted-foreground">{collegiateMembers.length} active students</p>
+                </div>
               </div>
-            </div>
-          )}
-          {regularMembers.length > 0 && (
-            <div>
-              <h2 className="text-lg font-semibold mb-4" data-testid="text-members-section">Members</h2>
-              <div className={layout === "grid" ? "grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" : "space-y-3"}>
-                {regularMembers.map((m) => (
-                  <MemberCard key={m.id} member={m} layout={layout} />
-                ))}
+
+              <div className="space-y-6">
+                {collegiateOfficers.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-medium text-muted-foreground mb-3" data-testid="text-collegiate-leadership">Current Leadership</h3>
+                    <MemberGrid members={collegiateOfficers} layout={layout} />
+                  </div>
+                )}
+                {collegiateRegular.length > 0 && (
+                  <div>
+                    {collegiateOfficers.length > 0 && (
+                      <h3 className="text-sm font-medium text-muted-foreground mb-3">Members</h3>
+                    )}
+                    <MemberGrid members={collegiateRegular} layout={layout} />
+                  </div>
+                )}
               </div>
-            </div>
+            </section>
           )}
-          {filtered.length === 0 && (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <p className="text-muted-foreground" data-testid="text-no-members">No members found.</p>
-              </CardContent>
-            </Card>
+
+          {alumniProfessionals.length > 0 && (
+            <section>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center">
+                  <Briefcase className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold" data-testid="text-alumni-section">Alumni Professionals</h2>
+                  <p className="text-xs text-muted-foreground">{alumniProfessionals.length} alumni in the network</p>
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                {alumniOfficers.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-medium text-muted-foreground mb-3" data-testid="text-alumni-leadership">Past Leadership</h3>
+                    <MemberGrid members={alumniOfficers} layout={layout} />
+                  </div>
+                )}
+                {alumniRegular.length > 0 && (
+                  <div>
+                    {alumniOfficers.length > 0 && (
+                      <h3 className="text-sm font-medium text-muted-foreground mb-3">Members</h3>
+                    )}
+                    <MemberGrid members={alumniRegular} layout={layout} />
+                  </div>
+                )}
+              </div>
+            </section>
           )}
         </div>
       )}

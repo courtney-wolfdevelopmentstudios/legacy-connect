@@ -122,11 +122,12 @@ export default function ProfilePage() {
   }
 
   const initials = `${profileUser.firstName?.[0] || ""}${profileUser.lastName?.[0] || ""}`;
-  const roleLabel =
+  const baseRole =
     profileUser.role === "president" ? "President" :
     profileUser.role === "vice_president" ? "Vice President" :
     profileUser.role === "treasurer" ? "Treasurer" :
     profileUser.role === "secretary" ? "Secretary" : "";
+  const roleLabel = baseRole && profileUser.status === "alumni" ? `Past ${baseRole}` : baseRole;
 
   const socials = (profileUser.socials as any) || {};
   const experience = (profileUser.experience as any[]) || [];
