@@ -670,15 +670,28 @@ export async function registerRoutes(
     const { organizationId } = req.body;
     if (!organizationId) return res.status(400).json({ message: "organizationId is required" });
     const user = req.user!;
-    const userOrgs = await storage.getUserOrganizations(user.id);
-    const isValidOrg = user.organizationId === organizationId || userOrgs.some(uo => uo.organizationId === organizationId);
-    if (!isValidOrg) {
-      return res.status(403).json({ message: "You do not belong to this organization" });
+    if (user.organizationId === organizationId) {
+      const org = await storage.getOrganization(organizationId);
+      return res.json({ activeOrganizationId: organizationId, organization: org });
     }
-    const org = await storage.getOrganization(organizationId);
-    if (!org) return res.status(404).json({ message: "Organization not found" });
-    (req.session as any).activeOrganizationId = organizationId;
-    res.json({ activeOrganizationId: organizationId, organization: org });
+    const userOrg = await storage.getOrganization(user.organizationId!);
+    if (userOrg && userOrg.tier === "enterprise") {
+      const children = await storage.getChildOrganizations(user.organizationId!);
+      if (children.some(c => c.id === organizationId)) {
+        const org = await storage.getOrganization(organizationId);
+        if (!org) return res.status(404).json({ message: "Organization not found" });
+        (req.session as any).activeOrganizationId = organizationId;
+        return res.json({ activeOrganizationId: organizationId, organization: org });
+      }
+    }
+    const userOrgs = await storage.getUserOrganizations(user.id);
+    if (userOrgs.some(uo => uo.organizationId === organizationId)) {
+      const org = await storage.getOrganization(organizationId);
+      if (!org) return res.status(404).json({ message: "Organization not found" });
+      (req.session as any).activeOrganizationId = organizationId;
+      return res.json({ activeOrganizationId: organizationId, organization: org });
+    }
+    return res.status(403).json({ message: "You do not have access to this organization" });
   });
 
   app.get("/api/users/active-chapter", requireAuth, async (req, res) => {

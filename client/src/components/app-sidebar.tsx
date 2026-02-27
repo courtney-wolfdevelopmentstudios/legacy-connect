@@ -45,9 +45,9 @@ export function AppSidebar() {
 
   const { canAccessEvents, canAccessGiving, canAccessBranding, isEnterprise, org } = useTierAccess();
 
-  const { data: userOrgs } = useQuery<{ id: string; userId: string; organizationId: string; role: string; organization: Organization | null }[]>({
-    queryKey: ["/api/users", user?.id, "organizations"],
-    enabled: !!user?.id && isEnterprise(),
+  const { data: childOrgs } = useQuery<Organization[]>({
+    queryKey: ["/api/organizations", user?.organizationId, "children"],
+    enabled: !!user?.organizationId && isEnterprise(),
   });
 
   const switchChapter = useMutation({
@@ -60,9 +60,9 @@ export function AppSidebar() {
 
   const allChapters = [
     ...(org ? [{ id: org.id, name: org.name, isPrimary: true }] : []),
-    ...(userOrgs?.filter(uo => uo.organization && uo.organizationId !== user?.organizationId).map(uo => ({
-      id: uo.organizationId,
-      name: uo.organization!.name,
+    ...(childOrgs?.map(child => ({
+      id: child.id,
+      name: child.name,
       isPrimary: false,
     })) || []),
   ];
