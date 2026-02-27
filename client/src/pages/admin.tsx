@@ -109,12 +109,18 @@ export default function AdminPage() {
     enabled: isSuperAdmin,
   });
 
+  const invalidateUserCaches = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+  };
+
   const updateRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) =>
       apiRequest("PATCH", `/api/admin/users/${id}/role`, { role }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      invalidateUserCaches();
       toast({ title: "Role updated successfully" });
     },
     onError: () => toast({ title: "Failed to update role", variant: "destructive" }),
@@ -124,8 +130,7 @@ export default function AdminPage() {
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       apiRequest("PATCH", `/api/admin/users/${id}/status`, { status }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      invalidateUserCaches();
       toast({ title: "Status updated successfully" });
     },
     onError: () => toast({ title: "Failed to update status", variant: "destructive" }),
@@ -135,8 +140,7 @@ export default function AdminPage() {
     mutationFn: ({ id, organizationId }: { id: string; organizationId: string | null }) =>
       apiRequest("PATCH", `/api/admin/users/${id}/organization`, { organizationId }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      invalidateUserCaches();
       toast({ title: "Organization updated successfully" });
     },
     onError: () => toast({ title: "Failed to update organization", variant: "destructive" }),
@@ -146,8 +150,7 @@ export default function AdminPage() {
     mutationFn: (id: string) => apiRequest("DELETE", `/api/admin/users/${id}`),
     onSuccess: () => {
       setDeleteConfirm(null);
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      invalidateUserCaches();
       toast({ title: "User deleted successfully" });
     },
     onError: () => toast({ title: "Failed to delete user", variant: "destructive" }),
