@@ -14,9 +14,10 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Users, Building2, BarChart3, DollarSign, Newspaper,
   Calendar, TrendingUp, Search, Trash2, Shield,
-  GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles
+  GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles,
+  Plus, X as XIcon, Link2
 } from "lucide-react";
-import type { Organization, User } from "@shared/schema";
+import type { Organization, User, UserOrganization } from "@shared/schema";
 
 type SafeUser = Omit<User, "password">;
 
@@ -106,6 +107,8 @@ export default function AdminPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<SafeUser | null>(null);
   const [orgFilter, setOrgFilter] = useState<string>("all");
+  const [membershipUser, setMembershipUser] = useState<SafeUser | null>(null);
+  const [addChapterOrgId, setAddChapterOrgId] = useState<string>("");
 
   const isSuperAdmin = user?.role === "super_admin";
 
@@ -169,6 +172,32 @@ export default function AdminPage() {
       toast({ title: "User deleted successfully" });
     },
     onError: () => toast({ title: "Failed to delete user", variant: "destructive" }),
+  });
+
+  const { data: membershipUserOrgs } = useQuery<(UserOrganization & { organization: Organization | null })[]>({
+    queryKey: ["/api/users", membershipUser?.id, "organizations"],
+    enabled: !!membershipUser?.id,
+  });
+
+  const addUserChapter = useMutation({
+    mutationFn: ({ userId, organizationId }: { userId: string; organizationId: string }) =>
+      apiRequest("POST", `/api/users/${userId}/organizations`, { organizationId }),
+    onSuccess: () => {
+      setAddChapterOrgId("");
+      queryClient.invalidateQueries({ queryKey: ["/api/users", membershipUser?.id, "organizations"] });
+      toast({ title: "Chapter membership added" });
+    },
+    onError: (error: any) => toast({ title: error?.message || "Failed to add chapter", variant: "destructive" }),
+  });
+
+  const removeUserChapter = useMutation({
+    mutationFn: ({ userId, organizationId }: { userId: string; organizationId: string }) =>
+      apiRequest("DELETE", `/api/users/${userId}/organizations/${organizationId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", membershipUser?.id, "organizations"] });
+      toast({ title: "Chapter membership removed" });
+    },
+    onError: () => toast({ title: "Failed to remove chapter", variant: "destructive" }),
   });
 
   const updateOrgTier = useMutation({
@@ -412,6 +441,16 @@ export default function AdminPage() {
                       <Button
                         size="icon"
                         variant="ghost"
+                        className="h-8 w-8"
+                        onClick={() => setMembershipUser(u)}
+                        data-testid={`button-chapters-${u.id}`}
+                        title="Manage chapter memberships"
+                      >
+                        <Link2 className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
                         className="h-8 w-8 text-destructive"
                         onClick={() => setDeleteConfirm(u)}
                         disabled={u.id === user?.id}
@@ -582,6 +621,106 @@ export default function AdminPage() {
                 >
                   {deleteUser.isPending ? "Deleting..." : "Delete User"}
                 </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!membershipUser} onOpenChange={() => { setMembershipUser(null); setAddChapterOrgId(""); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2" data-testid="text-membership-title">
+              <Link2 className="w-5 h-5 text-primary" />
+              Manage Chapter Memberships
+            </DialogTitle>
+          </DialogHeader>
+          {membershipUser && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                <Avatar className="h-10 w-10">
+                  {membershipUser.avatar && <AvatarImage src={membershipUser.avatar} />}
+                  <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                    {membershipUser.firstName?.[0]}{membershipUser.lastName?.[0]}
+                  </AvatarFallback>
+                </Avatar>
+                <div>
+                  <p className="font-medium text-sm">{membershipUser.firstName} {membershipUser.lastName}</p>
+                  <p className="text-xs text-muted-foreground">@{membershipUser.username}</p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium mb-2">Primary Organization</p>
+                <div className="flex items-center gap-2 p-2 rounded-md border bg-background">
+                  <Building2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                  <span className="text-sm truncate">{getOrgName(membershipUser.organizationId)}</span>
+                  <Badge variant="secondary" className="ml-auto text-[10px] flex-shrink-0">Primary</Badge>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium mb-2">Additional Chapters</p>
+                <div className="space-y-2">
+                  {membershipUserOrgs && membershipUserOrgs.length > 0 ? (
+                    membershipUserOrgs.map((uo) => (
+                      <div key={uo.id} className="flex items-center gap-2 p-2 rounded-md border bg-background" data-testid={`membership-${uo.organizationId}`}>
+                        <Building2 className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                        <span className="text-sm truncate">{uo.organization?.name || "Unknown"}</span>
+                        <Badge variant="outline" className="text-[10px] flex-shrink-0">{uo.role}</Badge>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6 ml-auto flex-shrink-0 text-destructive"
+                          onClick={() => removeUserChapter.mutate({ userId: membershipUser.id, organizationId: uo.organizationId })}
+                          disabled={removeUserChapter.isPending}
+                          data-testid={`button-remove-chapter-${uo.organizationId}`}
+                        >
+                          <XIcon className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-muted-foreground py-2" data-testid="text-no-additional-chapters">
+                      No additional chapter memberships
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium mb-2">Add to Chapter</p>
+                <div className="flex gap-2">
+                  <Select value={addChapterOrgId} onValueChange={setAddChapterOrgId}>
+                    <SelectTrigger className="flex-1 h-9 text-sm" data-testid="select-add-chapter">
+                      <SelectValue placeholder="Select organization..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(allOrgs || [])
+                        .filter((o) =>
+                          o.id !== membershipUser.organizationId &&
+                          !(membershipUserOrgs || []).some((uo) => uo.organizationId === o.id)
+                        )
+                        .map((org) => (
+                          <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="h-9"
+                    onClick={() => {
+                      if (addChapterOrgId) {
+                        addUserChapter.mutate({ userId: membershipUser.id, organizationId: addChapterOrgId });
+                      }
+                    }}
+                    disabled={!addChapterOrgId || addUserChapter.isPending}
+                    data-testid="button-add-chapter"
+                  >
+                    <Plus className="w-4 h-4 mr-1" />
+                    Add
+                  </Button>
+                </div>
               </div>
             </div>
           )}
