@@ -168,6 +168,11 @@ export default function ProfilePage() {
     profileUser.role === "secretary" ? "Secretary" : "";
   const roleLabel = baseRole && profileUser.status === "alumni" ? `Past ${baseRole}` : baseRole;
 
+  const officerTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president"];
+  const displayTitle = profileUser.title && profileUser.status === "alumni" && officerTitles.includes(profileUser.title.toLowerCase().trim()) && !profileUser.title.toLowerCase().startsWith("past ")
+    ? `Past ${profileUser.title}`
+    : profileUser.title;
+
   const socials = (profileUser.socials as any) || {};
   const experience = (profileUser.experience as any[]) || [];
 
@@ -292,8 +297,8 @@ export default function ProfilePage() {
                   {profileUser.pronouns && (
                     <p className="text-sm text-muted-foreground">{profileUser.pronouns}</p>
                   )}
-                  {profileUser.title && (
-                    <p className="text-sm font-medium mt-1" data-testid="text-profile-title">{profileUser.title}</p>
+                  {displayTitle && (
+                    <p className="text-sm font-medium mt-1" data-testid="text-profile-title">{displayTitle}</p>
                   )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">

@@ -13,6 +13,7 @@ import { Link } from "wouter";
 import type { User } from "@shared/schema";
 
 const officerRoles = ["president", "vice_president", "secretary", "treasurer"];
+const officerTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president"];
 
 function getRoleLabel(role: string, status: string) {
   const base =
@@ -24,9 +25,19 @@ function getRoleLabel(role: string, status: string) {
   return status === "alumni" ? `Past ${base}` : base;
 }
 
+function getDisplayTitle(title: string | null | undefined, status: string) {
+  if (!title) return null;
+  const lower = title.toLowerCase().trim();
+  if (status === "alumni" && officerTitles.includes(lower) && !lower.startsWith("past ")) {
+    return `Past ${title}`;
+  }
+  return title;
+}
+
 function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" }) {
   const initials = `${member.firstName?.[0] || ""}${member.lastName?.[0] || ""}`;
   const roleLabel = getRoleLabel(member.role, member.status);
+  const displayTitle = getDisplayTitle(member.title, member.status);
 
   if (layout === "list") {
     return (
@@ -44,8 +55,8 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
                 {member.isMentorAvailable && <Badge className="text-xs">Mentor</Badge>}
               </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1 flex-wrap">
-                {member.title && member.status === "alumni" && (
-                  <span className="flex items-center gap-1"><Briefcase className="w-3 h-3" />{member.title}</span>
+                {displayTitle && member.status === "alumni" && (
+                  <span className="flex items-center gap-1"><Briefcase className="w-3 h-3" />{displayTitle}</span>
                 )}
                 {member.major && <span className="flex items-center gap-1"><GraduationCap className="w-3 h-3" />{member.major}</span>}
                 {member.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{member.location}</span>}
@@ -72,8 +83,8 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>
-          {member.title && member.status === "alumni" && (
-            <p className="text-xs text-muted-foreground mb-2">{member.title}</p>
+          {displayTitle && member.status === "alumni" && (
+            <p className="text-xs text-muted-foreground mb-2">{displayTitle}</p>
           )}
           <div className="flex flex-col items-center gap-1.5">
             {roleLabel && <Badge variant="secondary" className="text-xs">{roleLabel}</Badge>}

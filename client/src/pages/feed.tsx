@@ -51,6 +51,10 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
   });
 
   const initials = author ? `${author.firstName?.[0] || ""}${author.lastName?.[0] || ""}` : "??";
+  const officerTitles = ["president", "vice president", "treasurer", "secretary", "chapter president", "vp", "vice-president"];
+  const authorTitle = author?.title && author?.status === "alumni" && officerTitles.includes(author.title.toLowerCase().trim()) && !author.title.toLowerCase().startsWith("past ")
+    ? `Past ${author.title}`
+    : author?.title;
 
   return (
     <Card data-testid={`card-post-${post.id}`}>
@@ -65,8 +69,8 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
               <p className="font-semibold text-sm" data-testid={`text-post-author-${post.id}`}>
                 {author ? `${author.firstName} ${author.lastName}` : "Unknown User"}
               </p>
-              {author?.title && (
-                <Badge variant="secondary" className="text-xs">{author.title}</Badge>
+              {authorTitle && (
+                <Badge variant="secondary" className="text-xs">{authorTitle}</Badge>
               )}
             </div>
             <p className="text-xs text-muted-foreground">
