@@ -14,8 +14,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import {
   MapPin, GraduationCap, Briefcase, Mail, Linkedin, Github,
-  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera
+  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera, Award
 } from "lucide-react";
+import { Dialog as UpgradeDialog, DialogContent as UpgradeDialogContent, DialogHeader as UpgradeDialogHeader, DialogTitle as UpgradeDialogTitle } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
@@ -58,6 +60,8 @@ export default function ProfilePage() {
   const profileId = params.id || currentUser?.id;
   const isOwnProfile = !params.id || params.id === currentUser?.id;
   const [editOpen, setEditOpen] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const { toast } = useToast();
 
   const { data: profileUser, isLoading } = useQuery<User>({
     queryKey: ["/api/users", profileId],
@@ -95,6 +99,19 @@ export default function ProfilePage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+    },
+  });
+
+  const upgradeToAlumni = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/users/${profileId}/upgrade-alumni`),
+    onSuccess: () => {
+      setUpgradeOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({ title: "Welcome, Alumni!", description: "Your status has been upgraded to Alumni Professional." });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Upgrade failed", description: error.message, variant: "destructive" });
     },
   });
 
@@ -166,6 +183,68 @@ export default function ProfilePage() {
         <ArrowLeft className="w-4 h-4" />
         Back
       </Button>
+      {isOwnProfile && profileUser.status === "student" && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardContent className="p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-full bg-primary/10">
+                <Award className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <p className="font-medium text-sm" data-testid="text-upgrade-prompt">Ready to graduate?</p>
+                <p className="text-xs text-muted-foreground">Upgrade to Alumni Professional to access the Giving page and be listed as an alumni member.</p>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => setUpgradeOpen(true)} data-testid="button-upgrade-alumni">
+              Upgrade to Alumni
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <UpgradeDialog open={upgradeOpen} onOpenChange={setUpgradeOpen}>
+        <UpgradeDialogContent>
+          <UpgradeDialogHeader>
+            <UpgradeDialogTitle className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-primary" />
+              Upgrade to Alumni Professional
+            </UpgradeDialogTitle>
+          </UpgradeDialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Congratulations on graduating! Upgrading your status to Alumni Professional will:
+            </p>
+            <ul className="text-sm space-y-2 ml-4">
+              <li className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
+                Move you to the Alumni Professionals section in the member directory
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
+                Give you access to the Giving page to support your chapter
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
+                Update any officer titles to reflect your alumni status
+              </li>
+            </ul>
+            <p className="text-xs text-muted-foreground">This change cannot be undone.</p>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" onClick={() => setUpgradeOpen(false)} data-testid="button-cancel-upgrade">
+                Not Yet
+              </Button>
+              <Button
+                onClick={() => upgradeToAlumni.mutate()}
+                disabled={upgradeToAlumni.isPending}
+                data-testid="button-confirm-upgrade"
+              >
+                {upgradeToAlumni.isPending ? "Upgrading..." : "Confirm Upgrade"}
+              </Button>
+            </div>
+          </div>
+        </UpgradeDialogContent>
+      </UpgradeDialog>
+
       <Card>
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row items-start gap-6">

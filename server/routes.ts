@@ -185,6 +185,19 @@ export async function registerRoutes(
     res.json(safeUser);
   });
 
+  app.post("/api/users/:id/upgrade-alumni", requireAuth, async (req, res) => {
+    if (req.user!.id !== req.params.id) {
+      return res.status(403).json({ message: "You can only upgrade your own account" });
+    }
+    if (req.user!.status === "alumni") {
+      return res.status(400).json({ message: "You are already an alumni professional" });
+    }
+    const updated = await storage.updateUser(req.params.id, { status: "alumni" });
+    if (!updated) return res.status(404).json({ message: "User not found" });
+    const { password, ...safeUser } = updated;
+    res.json(safeUser);
+  });
+
   app.get("/api/organizations/:orgId/posts", async (req, res) => {
     const postsData = await storage.getPostsByOrganization(req.params.orgId);
     res.json(postsData);
