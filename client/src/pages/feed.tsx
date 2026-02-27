@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -57,6 +57,7 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
       <CardHeader className="pb-3">
         <div className="flex items-center gap-3">
           <Avatar className="h-10 w-10">
+            {author?.avatar && <AvatarImage src={author.avatar} alt={`${author.firstName} ${author.lastName}`} />}
             <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <div className="flex-1 min-w-0">
@@ -107,6 +108,7 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
               return (
                 <div key={c.id} className="flex gap-2 pl-2">
                   <Avatar className="h-7 w-7">
+                    {cAuthor?.avatar && <AvatarImage src={cAuthor.avatar} alt={`${cAuthor.firstName} ${cAuthor.lastName}`} />}
                     <AvatarFallback className="bg-muted text-xs">
                       {cAuthor ? `${cAuthor.firstName?.[0]}${cAuthor.lastName?.[0]}` : "?"}
                     </AvatarFallback>
@@ -196,6 +198,7 @@ export default function FeedPage() {
         <CardContent className="p-4 space-y-3">
           <div className="flex gap-3">
             <Avatar className="h-10 w-10">
+              {user?.avatar && <AvatarImage src={user.avatar} alt={`${user.firstName} ${user.lastName}`} />}
               <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
                 {user ? `${user.firstName?.[0]}${user.lastName?.[0]}` : ""}
               </AvatarFallback>

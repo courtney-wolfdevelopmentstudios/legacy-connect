@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,6 +95,7 @@ export default function MessagesPage() {
                     data-testid={`button-conversation-${conv.user.id}`}
                   >
                     <Avatar className="h-10 w-10">
+                      {conv.user.avatar && <AvatarImage src={conv.user.avatar} alt={`${conv.user.firstName} ${conv.user.lastName}`} />}
                       <AvatarFallback className="bg-primary/10 text-primary text-sm font-semibold">
                         {initials}
                       </AvatarFallback>
@@ -126,6 +127,7 @@ export default function MessagesPage() {
                       data-testid={`button-new-chat-${m.id}`}
                     >
                       <Avatar className="h-8 w-8">
+                        {m.avatar && <AvatarImage src={m.avatar} alt={`${m.firstName} ${m.lastName}`} />}
                         <AvatarFallback className="bg-muted text-xs">
                           {m.firstName?.[0]}{m.lastName?.[0]}
                         </AvatarFallback>
@@ -160,6 +162,7 @@ export default function MessagesPage() {
                 <ArrowLeft className="w-4 h-4" />
               </Button>
               <Avatar className="h-8 w-8">
+                {selectedUser.avatar && <AvatarImage src={selectedUser.avatar} alt={`${selectedUser.firstName} ${selectedUser.lastName}`} />}
                 <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                   {selectedUser.firstName?.[0]}{selectedUser.lastName?.[0]}
                 </AvatarFallback>

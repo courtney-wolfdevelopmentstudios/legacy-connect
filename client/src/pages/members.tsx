@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -34,6 +34,7 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
         <Card className="hover-elevate cursor-pointer" data-testid={`card-member-${member.id}`}>
           <CardContent className="p-4 flex items-center gap-4">
             <Avatar className="h-12 w-12">
+              {member.avatar && <AvatarImage src={member.avatar} alt={`${member.firstName} ${member.lastName}`} />}
               <AvatarFallback className="bg-primary/10 text-primary font-semibold">{initials}</AvatarFallback>
             </Avatar>
             <div className="flex-1 min-w-0">
@@ -67,6 +68,7 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
       <Card className="hover-elevate cursor-pointer h-full" data-testid={`card-member-${member.id}`}>
         <CardContent className="p-5 text-center">
           <Avatar className="h-16 w-16 mx-auto mb-3">
+            {member.avatar && <AvatarImage src={member.avatar} alt={`${member.firstName} ${member.lastName}`} />}
             <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>

@@ -60,7 +60,7 @@ shared/
 5. **Events**: Create events, RSVP, virtual meeting support
 6. **Direct Messages**: Real-time messaging between members
 7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics
-8. **Pro Profiles**: Work history, mentorship toggle, social links; back button for navigation; alumni officer badges show "Past [Role]"
+8. **Pro Profiles**: Work history, mentorship toggle, social links; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
 9. **Dark Mode**: Full theme toggle support
 
 ## Demo Credentials

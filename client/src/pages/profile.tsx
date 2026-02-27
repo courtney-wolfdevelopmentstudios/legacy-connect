@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import {
   MapPin, GraduationCap, Briefcase, Mail, Linkedin, Github,
-  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft
+  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -98,6 +98,28 @@ export default function ProfilePage() {
     },
   });
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadAvatar = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("avatar", file);
+      const res = await fetch("/api/users/avatar", { method: "POST", body: formData, credentials: "include" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Upload failed" }));
+        throw new Error(err.message);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    },
+    onError: () => {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="max-w-3xl mx-auto p-6 space-y-6">
@@ -147,11 +169,41 @@ export default function ProfilePage() {
       <Card>
         <CardContent className="p-6">
           <div className="flex flex-col sm:flex-row items-start gap-6">
-            <Avatar className="h-24 w-24 flex-shrink-0">
-              <AvatarFallback className="bg-primary/10 text-primary text-2xl font-bold">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
+            <div className="relative flex-shrink-0">
+              <Avatar className="h-24 w-24">
+                {profileUser.avatar && (
+                  <AvatarImage src={profileUser.avatar} alt={`${profileUser.firstName} ${profileUser.lastName}`} />
+                )}
+                <AvatarFallback className="bg-primary/10 text-primary text-2xl font-bold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              {isOwnProfile && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    data-testid="input-avatar-upload"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) uploadAvatar.mutate(file);
+                    }}
+                  />
+                  <Button
+                    size="icon"
+                    variant="default"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploadAvatar.isPending}
+                    data-testid="button-upload-avatar"
+                    className="absolute bottom-0 right-0 h-7 w-7 rounded-full shadow-md"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                  </Button>
+                </>
+              )}
+            </div>
             <div className="flex-1 min-w-0 space-y-3">
               <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>

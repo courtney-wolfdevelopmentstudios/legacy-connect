@@ -1,9 +1,33 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
+import path from "path";
+import fs from "fs";
+import multer from "multer";
 import { storage } from "./storage";
 import { setupAuth } from "./auth";
 import { seedDatabase } from "./seed";
 import { z } from "zod";
+
+const uploadDir = path.join(process.cwd(), "uploads", "avatars");
+fs.mkdirSync(uploadDir, { recursive: true });
+
+const avatarStorage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, uploadDir),
+  filename: (req, _file, cb) => {
+    const ext = path.extname(_file.originalname) || ".jpg";
+    cb(null, `${req.user!.id}${ext}`);
+  },
+});
+
+const upload = multer({
+  storage: avatarStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    cb(null, allowed.includes(file.mimetype));
+  },
+});
 
 function requireAuth(req: any, res: any, next: any) {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "Not authenticated" });
@@ -29,6 +53,22 @@ export async function registerRoutes(
 ): Promise<Server> {
   setupAuth(app);
   await seedDatabase();
+
+  app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+
+  app.post("/api/users/avatar", requireAuth, upload.single("avatar"), async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "No valid image file provided. Accepted formats: JPEG, PNG, WebP, GIF (max 5MB)" });
+    }
+    const oldUser = await storage.getUser(req.user!.id);
+    if (oldUser?.avatar) {
+      const oldPath = path.join(process.cwd(), oldUser.avatar);
+      fs.unlink(oldPath, () => {});
+    }
+    const avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    await storage.updateUser(req.user!.id, { avatar: avatarUrl });
+    res.json({ avatar: avatarUrl });
+  });
 
   app.get("/api/organizations", async (_req, res) => {
     const orgs = await storage.getAllOrganizations();
