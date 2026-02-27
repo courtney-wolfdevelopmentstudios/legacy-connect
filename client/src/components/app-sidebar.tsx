@@ -156,7 +156,7 @@ export function AppSidebar() {
             ) : (
               <div className="flex items-center gap-1 group">
                 <Link href="/feed" data-testid="link-home">
-                  <h2 className="font-semibold text-sm leading-tight truncate" data-testid="text-org-name">{orgName}</h2>
+                  <h2 className="font-semibold text-sm leading-snug break-words" data-testid="text-org-name">{orgName}</h2>
                 </Link>
                 {isAdmin && (
                   <Button
