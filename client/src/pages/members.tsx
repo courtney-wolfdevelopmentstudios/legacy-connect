@@ -51,13 +51,12 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold text-sm">{member.firstName} {member.lastName}</p>
-                {roleLabel && <Badge variant="secondary" className="text-xs">{roleLabel}</Badge>}
+                {(roleLabel || displayTitle) && (
+                  <span className="text-sm font-medium text-primary">{roleLabel || displayTitle}</span>
+                )}
                 {member.isMentorAvailable && <Badge className="text-xs">Mentor</Badge>}
               </div>
               <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1 flex-wrap">
-                {displayTitle && member.status === "alumni" && (
-                  <span className="flex items-center gap-1"><Briefcase className="w-3 h-3" />{displayTitle}</span>
-                )}
                 {member.major && <span className="flex items-center gap-1"><GraduationCap className="w-3 h-3" />{member.major}</span>}
                 {member.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{member.location}</span>}
                 {member.graduationYear && (
@@ -83,11 +82,10 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>
-          {displayTitle && member.status === "alumni" && (
-            <p className="text-xs text-muted-foreground mb-2">{displayTitle}</p>
+          {(roleLabel || displayTitle) && (
+            <p className="text-sm font-medium text-primary mb-2">{roleLabel || displayTitle}</p>
           )}
           <div className="flex flex-col items-center gap-1.5">
-            {roleLabel && <Badge variant="secondary" className="text-xs">{roleLabel}</Badge>}
             {member.isMentorAvailable && (
               <Badge className="text-xs">
                 <UserCheck className="w-3 h-3 mr-1" />Mentor
