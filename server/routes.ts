@@ -285,5 +285,134 @@ export async function registerRoutes(
     res.status(201).json(donation);
   });
 
+  const requireSuperAdmin = (req: any, res: any, next: any) => {
+    if (!req.user || req.user.role !== "super_admin") {
+      return res.status(403).json({ message: "Super admin access required" });
+    }
+    next();
+  };
+
+  app.get("/api/admin/analytics", requireAuth, requireSuperAdmin, async (_req, res) => {
+    const [allUsers, allOrgs, allPosts, allDonations, allEvents] = await Promise.all([
+      storage.getAllUsers(),
+      storage.getAllOrganizations(),
+      storage.getAllPosts(),
+      storage.getAllDonations(),
+      storage.getAllEvents(),
+    ]);
+
+    const totalRevenue = allDonations.reduce((sum, d) => sum + d.amount, 0);
+    const recurringDonations = allDonations.filter(d => d.isRecurring).length;
+    const alumniCount = allUsers.filter(u => u.status === "alumni").length;
+    const studentCount = allUsers.filter(u => u.status === "student").length;
+
+    const orgStats = allOrgs.map(org => {
+      const orgUsers = allUsers.filter(u => u.organizationId === org.id);
+      const orgPosts = allPosts.filter(p => p.organizationId === org.id);
+      const orgDonations = allDonations.filter(d => d.organizationId === org.id);
+      const orgEvents = allEvents.filter(e => e.organizationId === org.id);
+      const orgRevenue = orgDonations.reduce((sum, d) => sum + d.amount, 0);
+      return {
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        tier: org.tier,
+        isActive: org.isActive,
+        logo: org.logo,
+        memberCount: orgUsers.length,
+        alumniCount: orgUsers.filter(u => u.status === "alumni").length,
+        studentCount: orgUsers.filter(u => u.status === "student").length,
+        postCount: orgPosts.length,
+        eventCount: orgEvents.length,
+        donationCount: orgDonations.length,
+        totalRevenue: orgRevenue,
+      };
+    });
+
+    res.json({
+      totals: {
+        users: allUsers.length,
+        organizations: allOrgs.length,
+        posts: allPosts.length,
+        donations: allDonations.length,
+        events: allEvents.length,
+        totalRevenue,
+        recurringDonations,
+        alumniCount,
+        studentCount,
+      },
+      orgStats,
+    });
+  });
+
+  app.get("/api/admin/users", requireAuth, requireSuperAdmin, async (_req, res) => {
+    const allUsers = await storage.getAllUsers();
+    const safeUsers = allUsers.map(({ password, ...u }) => u);
+    res.json(safeUsers);
+  });
+
+  app.get("/api/admin/organizations", requireAuth, requireSuperAdmin, async (_req, res) => {
+    const allOrgs = await storage.getAllOrganizations();
+    res.json(allOrgs);
+  });
+
+  app.patch("/api/admin/users/:id/role", requireAuth, requireSuperAdmin, async (req, res) => {
+    const { role } = req.body;
+    const validRoles = ["member", "president", "vice_president", "treasurer", "super_admin"];
+    if (!role || !validRoles.includes(role)) {
+      return res.status(400).json({ message: "Invalid role" });
+    }
+    const targetUser = await storage.getUser(req.params.id);
+    if (!targetUser) return res.status(404).json({ message: "User not found" });
+    if (targetUser.role === "super_admin" && role !== "super_admin") {
+      const allUsers = await storage.getAllUsers();
+      const superAdminCount = allUsers.filter(u => u.role === "super_admin").length;
+      if (superAdminCount <= 1) {
+        return res.status(400).json({ message: "Cannot remove the last super admin" });
+      }
+    }
+    const updated = await storage.updateUser(req.params.id, { role });
+    if (!updated) return res.status(404).json({ message: "User not found" });
+    const { password: _, ...safeUser } = updated;
+    res.json(safeUser);
+  });
+
+  app.patch("/api/admin/users/:id/status", requireAuth, requireSuperAdmin, async (req, res) => {
+    const { status } = req.body;
+    const validStatuses = ["student", "alumni"];
+    if (!status || !validStatuses.includes(status)) {
+      return res.status(400).json({ message: "Invalid status" });
+    }
+    const updated = await storage.updateUser(req.params.id, { status });
+    if (!updated) return res.status(404).json({ message: "User not found" });
+    const { password: _, ...safeUser } = updated;
+    res.json(safeUser);
+  });
+
+  app.patch("/api/admin/users/:id/organization", requireAuth, requireSuperAdmin, async (req, res) => {
+    const { organizationId } = req.body;
+    const updated = await storage.updateUser(req.params.id, { organizationId: organizationId || null });
+    if (!updated) return res.status(404).json({ message: "User not found" });
+    const { password: _, ...safeUser } = updated;
+    res.json(safeUser);
+  });
+
+  app.delete("/api/admin/users/:id", requireAuth, requireSuperAdmin, async (req, res) => {
+    if (req.params.id === req.user!.id) {
+      return res.status(400).json({ message: "Cannot delete your own account" });
+    }
+    const targetUser = await storage.getUser(req.params.id);
+    if (!targetUser) return res.status(404).json({ message: "User not found" });
+    if (targetUser.role === "super_admin") {
+      const allUsers = await storage.getAllUsers();
+      const superAdminCount = allUsers.filter(u => u.role === "super_admin").length;
+      if (superAdminCount <= 1) {
+        return res.status(400).json({ message: "Cannot delete the last super admin" });
+      }
+    }
+    await storage.deleteUser(req.params.id);
+    res.json({ success: true });
+  });
+
   return httpServer;
 }

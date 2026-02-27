@@ -29,6 +29,7 @@ client/src/
     events.tsx         - Events with RSVP and creation
     messages.tsx       - Direct messaging
     giving.tsx         - Donation/giving page
+    admin.tsx          - Super admin dashboard
     profile.tsx        - User profiles with edit capability
 server/
   index.ts             - Express app setup
@@ -59,11 +60,25 @@ shared/
 4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; alumni officers labeled "Past [Role]"
 5. **Events**: Create events, RSVP, virtual meeting support
 6. **Direct Messages**: Real-time messaging between members
-7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis
+7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis with custom fiscal year date inputs
 8. **Pro Profiles**: Work history, mentorship toggle, social links; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
 9. **Dark Mode**: Full theme toggle support
+10. **Super Admin Dashboard**: Platform-wide oversight for users with `super_admin` role
+    - **Analytics tab**: Global stats (users, orgs, posts, donations, events, revenue) + per-org breakdown
+    - **Users tab**: Search/filter users; change role, status, or organization; delete users with confirmation dialog
+    - **Organizations tab**: Overview of each org with member/post/event/donation counts and revenue
+    - Access control: sidebar link + `/admin` route only visible to `super_admin` role; API routes protected by `requireSuperAdmin` middleware; admin query cache cleared on logout
+    - Safety: cannot delete own account, cannot remove/demote the last super admin
+
+## User Roles
+
+- `super_admin` - Platform-wide access, user management, analytics
+- `president` - Org admin, can edit org name/logo
+- `vice_president`, `treasurer` - Officer roles
+- `member` - Standard member (default)
 
 ## Demo Credentials
 
-- Username: `jthompson`, Password: `password123`
+- Super Admin: `admin` / `password123`
+- Chapter President: `jthompson` / `password123`
 - Other seeded users: `mwilliams`, `dchen`, `arobinson`, `mgarcia` (all use `password123`)

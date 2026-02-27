@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X } from "lucide-react";
+import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X, Shield } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -72,9 +72,15 @@ export function AppSidebar() {
     },
   });
 
-  const navItems = user?.status === "alumni"
+  const isSuperAdmin = user?.role === "super_admin";
+
+  let navItems = user?.status === "alumni"
     ? [...baseNavItems.slice(0, 4), { title: "Giving", url: "/giving", icon: Heart }, ...baseNavItems.slice(4)]
-    : baseNavItems;
+    : [...baseNavItems];
+
+  if (isSuperAdmin) {
+    navItems.push({ title: "Admin", url: "/admin", icon: Shield });
+  }
 
   const initials = user
     ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`

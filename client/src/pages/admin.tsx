@@ -1,0 +1,478 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/hooks/use-auth";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Users, Building2, BarChart3, DollarSign, Newspaper,
+  Calendar, TrendingUp, Search, Trash2, Shield,
+  GraduationCap, UserCheck, AlertTriangle
+} from "lucide-react";
+import type { Organization, User } from "@shared/schema";
+
+type SafeUser = Omit<User, "password">;
+
+interface Analytics {
+  totals: {
+    users: number;
+    organizations: number;
+    posts: number;
+    donations: number;
+    events: number;
+    totalRevenue: number;
+    recurringDonations: number;
+    alumniCount: number;
+    studentCount: number;
+  };
+  orgStats: {
+    id: string;
+    name: string;
+    slug: string;
+    tier: string;
+    isActive: boolean;
+    logo: string | null;
+    memberCount: number;
+    alumniCount: number;
+    studentCount: number;
+    postCount: number;
+    eventCount: number;
+    donationCount: number;
+    totalRevenue: number;
+  }[];
+}
+
+function StatCard({ title, value, subtitle, icon: Icon }: { title: string; value: string | number; subtitle?: string; icon: any }) {
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground font-medium">{title}</p>
+            <p className="text-2xl font-bold" data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}>{value}</p>
+            {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+          </div>
+          <div className="p-2 rounded-md bg-primary/10">
+            <Icon className="w-4 h-4 text-primary" />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function getRoleLabel(role: string) {
+  const labels: Record<string, string> = {
+    super_admin: "Super Admin",
+    president: "President",
+    vice_president: "Vice President",
+    treasurer: "Treasurer",
+    member: "Member",
+  };
+  return labels[role] || role;
+}
+
+function getRoleBadgeVariant(role: string): "default" | "secondary" | "destructive" | "outline" {
+  if (role === "super_admin") return "destructive";
+  if (role === "president") return "default";
+  return "secondary";
+}
+
+export default function AdminPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<SafeUser | null>(null);
+  const [orgFilter, setOrgFilter] = useState<string>("all");
+
+  const isSuperAdmin = user?.role === "super_admin";
+
+  const { data: analytics, isLoading: analyticsLoading } = useQuery<Analytics>({
+    queryKey: ["/api/admin/analytics"],
+    enabled: isSuperAdmin,
+  });
+
+  const { data: allUsers, isLoading: usersLoading } = useQuery<SafeUser[]>({
+    queryKey: ["/api/admin/users"],
+    enabled: isSuperAdmin,
+  });
+
+  const { data: allOrgs } = useQuery<Organization[]>({
+    queryKey: ["/api/admin/organizations"],
+    enabled: isSuperAdmin,
+  });
+
+  const updateRole = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: string }) =>
+      apiRequest("PATCH", `/api/admin/users/${id}/role`, { role }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      toast({ title: "Role updated successfully" });
+    },
+    onError: () => toast({ title: "Failed to update role", variant: "destructive" }),
+  });
+
+  const updateStatus = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      apiRequest("PATCH", `/api/admin/users/${id}/status`, { status }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      toast({ title: "Status updated successfully" });
+    },
+    onError: () => toast({ title: "Failed to update status", variant: "destructive" }),
+  });
+
+  const updateOrg = useMutation({
+    mutationFn: ({ id, organizationId }: { id: string; organizationId: string | null }) =>
+      apiRequest("PATCH", `/api/admin/users/${id}/organization`, { organizationId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      toast({ title: "Organization updated successfully" });
+    },
+    onError: () => toast({ title: "Failed to update organization", variant: "destructive" }),
+  });
+
+  const deleteUser = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/admin/users/${id}`),
+    onSuccess: () => {
+      setDeleteConfirm(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
+      toast({ title: "User deleted successfully" });
+    },
+    onError: () => toast({ title: "Failed to delete user", variant: "destructive" }),
+  });
+
+  const filteredUsers = (allUsers || []).filter((u) => {
+    const matchesSearch =
+      !searchQuery ||
+      `${u.firstName} ${u.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      u.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      u.email.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesOrg = orgFilter === "all" || u.organizationId === orgFilter || (orgFilter === "none" && !u.organizationId);
+    return matchesSearch && matchesOrg;
+  });
+
+  const getOrgName = (orgId: string | null) => {
+    if (!orgId) return "None";
+    return allOrgs?.find((o) => o.id === orgId)?.name || "Unknown";
+  };
+
+  if (analyticsLoading || usersLoading) {
+    return (
+      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+        <div className="space-y-2">
+          <div className="h-8 w-64 bg-muted animate-pulse rounded" />
+          <div className="h-4 w-96 bg-muted animate-pulse rounded" />
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[...Array(8)].map((_, i) => (
+            <div key={i} className="h-24 bg-muted animate-pulse rounded-lg" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const t = analytics?.totals;
+
+  return (
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
+      <div>
+        <div className="flex items-center gap-2">
+          <Shield className="w-6 h-6 text-primary" />
+          <h1 className="text-2xl font-bold" data-testid="text-admin-title">Super Admin Dashboard</h1>
+        </div>
+        <p className="text-muted-foreground mt-1">Platform-wide oversight and user management</p>
+      </div>
+
+      <Tabs defaultValue="analytics" data-testid="admin-tabs">
+        <TabsList className="grid w-full grid-cols-3 max-w-md">
+          <TabsTrigger value="analytics" data-testid="tab-analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="users" data-testid="tab-users">Users</TabsTrigger>
+          <TabsTrigger value="organizations" data-testid="tab-organizations">Organizations</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="analytics" className="space-y-6 mt-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <StatCard title="Total Users" value={t?.users || 0} icon={Users} subtitle={`${t?.alumniCount || 0} alumni, ${t?.studentCount || 0} students`} />
+            <StatCard title="Organizations" value={t?.organizations || 0} icon={Building2} />
+            <StatCard title="Total Revenue" value={`$${((t?.totalRevenue || 0) / 100).toLocaleString()}`} icon={DollarSign} subtitle={`${t?.recurringDonations || 0} recurring`} />
+            <StatCard title="Donations" value={t?.donations || 0} icon={TrendingUp} />
+            <StatCard title="Posts" value={t?.posts || 0} icon={Newspaper} />
+            <StatCard title="Events" value={t?.events || 0} icon={Calendar} />
+            <StatCard title="Alumni" value={t?.alumniCount || 0} icon={UserCheck} />
+            <StatCard title="Students" value={t?.studentCount || 0} icon={GraduationCap} />
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <BarChart3 className="w-5 h-5" />
+                Organization Breakdown
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {analytics?.orgStats.map((org) => (
+                  <div key={org.id} className="flex items-center gap-4 p-3 rounded-lg border" data-testid={`org-stat-${org.id}`}>
+                    <div className="flex-shrink-0">
+                      {org.logo ? (
+                        <img src={org.logo} alt={org.name} className="w-10 h-10 rounded-md object-cover" />
+                      ) : (
+                        <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                          <Building2 className="w-5 h-5 text-primary" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium truncate">{org.name}</p>
+                        <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
+                        <Badge variant="outline">{org.tier}</Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
+                        <span>{org.memberCount} members</span>
+                        <span>{org.alumniCount} alumni</span>
+                        <span>{org.postCount} posts</span>
+                        <span>{org.eventCount} events</span>
+                        <span>{org.donationCount} donations</span>
+                        <span>${(org.totalRevenue / 100).toLocaleString()} raised</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {(!analytics?.orgStats || analytics.orgStats.length === 0) && (
+                  <p className="text-muted-foreground text-center py-4">No organizations yet</p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="users" className="space-y-4 mt-6">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search users by name, username, or email..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                data-testid="input-user-search"
+              />
+            </div>
+            <Select value={orgFilter} onValueChange={setOrgFilter}>
+              <SelectTrigger className="w-full sm:w-[200px]" data-testid="select-org-filter">
+                <SelectValue placeholder="Filter by org" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Organizations</SelectItem>
+                <SelectItem value="none">No Organization</SelectItem>
+                {(allOrgs || []).map((org) => (
+                  <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <p className="text-sm text-muted-foreground" data-testid="text-user-count">
+            Showing {filteredUsers.length} of {allUsers?.length || 0} users
+          </p>
+
+          <div className="space-y-2">
+            {filteredUsers.map((u) => (
+              <Card key={u.id} data-testid={`user-card-${u.id}`}>
+                <CardContent className="p-4">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="h-10 w-10 flex-shrink-0">
+                      {u.avatar && <AvatarImage src={u.avatar} />}
+                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                        {u.firstName?.[0]}{u.lastName?.[0]}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium">{u.firstName} {u.lastName}</p>
+                        <Badge variant={getRoleBadgeVariant(u.role)} data-testid={`badge-role-${u.id}`}>
+                          {getRoleLabel(u.role)}
+                        </Badge>
+                        <Badge variant="outline" data-testid={`badge-status-${u.id}`}>
+                          {u.status === "alumni" ? "Alumni" : "Student"}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground mt-0.5">
+                        <span>@{u.username}</span>
+                        <span>{u.email}</span>
+                        <span>{getOrgName(u.organizationId)}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <Select
+                        value={u.role}
+                        onValueChange={(role) => updateRole.mutate({ id: u.id, role })}
+                        disabled={u.id === user?.id}
+                      >
+                        <SelectTrigger className="w-[140px] h-8 text-xs" data-testid={`select-role-${u.id}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="member">Member</SelectItem>
+                          <SelectItem value="treasurer">Treasurer</SelectItem>
+                          <SelectItem value="vice_president">Vice President</SelectItem>
+                          <SelectItem value="president">President</SelectItem>
+                          <SelectItem value="super_admin">Super Admin</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select
+                        value={u.status}
+                        onValueChange={(status) => updateStatus.mutate({ id: u.id, status })}
+                      >
+                        <SelectTrigger className="w-[100px] h-8 text-xs" data-testid={`select-status-${u.id}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="student">Student</SelectItem>
+                          <SelectItem value="alumni">Alumni</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select
+                        value={u.organizationId || "none"}
+                        onValueChange={(orgId) => updateOrg.mutate({ id: u.id, organizationId: orgId === "none" ? null : orgId })}
+                      >
+                        <SelectTrigger className="w-[160px] h-8 text-xs" data-testid={`select-org-${u.id}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">No Organization</SelectItem>
+                          {(allOrgs || []).map((org) => (
+                            <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        onClick={() => setDeleteConfirm(u)}
+                        disabled={u.id === user?.id}
+                        data-testid={`button-delete-${u.id}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="organizations" className="space-y-4 mt-6">
+          <div className="space-y-3">
+            {analytics?.orgStats.map((org) => (
+              <Card key={org.id} data-testid={`org-card-${org.id}`}>
+                <CardContent className="p-5">
+                  <div className="flex items-start gap-4">
+                    <div className="flex-shrink-0">
+                      {org.logo ? (
+                        <img src={org.logo} alt={org.name} className="w-14 h-14 rounded-lg object-cover" />
+                      ) : (
+                        <div className="w-14 h-14 rounded-lg bg-primary/10 flex items-center justify-center">
+                          <Building2 className="w-7 h-7 text-primary" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-semibold text-lg">{org.name}</h3>
+                        <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
+                        <Badge variant="outline">{org.tier}</Badge>
+                      </div>
+                      <p className="text-sm text-muted-foreground mt-1">/{org.slug}</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mt-3">
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">{org.memberCount}</p>
+                          <p className="text-xs text-muted-foreground">Members</p>
+                        </div>
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">{org.alumniCount}</p>
+                          <p className="text-xs text-muted-foreground">Alumni</p>
+                        </div>
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">{org.studentCount}</p>
+                          <p className="text-xs text-muted-foreground">Students</p>
+                        </div>
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">{org.postCount}</p>
+                          <p className="text-xs text-muted-foreground">Posts</p>
+                        </div>
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">{org.eventCount}</p>
+                          <p className="text-xs text-muted-foreground">Events</p>
+                        </div>
+                        <div className="text-center p-2 rounded-md bg-muted/50">
+                          <p className="text-lg font-bold">${(org.totalRevenue / 100).toLocaleString()}</p>
+                          <p className="text-xs text-muted-foreground">Revenue</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+            {(!analytics?.orgStats || analytics.orgStats.length === 0) && (
+              <Card>
+                <CardContent className="p-8 text-center text-muted-foreground">
+                  No organizations found
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={!!deleteConfirm} onOpenChange={() => setDeleteConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-destructive" />
+              Delete User
+            </DialogTitle>
+          </DialogHeader>
+          {deleteConfirm && (
+            <div className="space-y-4">
+              <p className="text-sm">
+                Are you sure you want to delete <strong>{deleteConfirm.firstName} {deleteConfirm.lastName}</strong> (@{deleteConfirm.username})?
+                This will permanently remove their account and all associated data (posts, comments, messages, donations).
+              </p>
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" onClick={() => setDeleteConfirm(null)} data-testid="button-cancel-delete">
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => deleteUser.mutate(deleteConfirm.id)}
+                  disabled={deleteUser.isPending}
+                  data-testid="button-confirm-delete"
+                >
+                  {deleteUser.isPending ? "Deleting..." : "Delete User"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

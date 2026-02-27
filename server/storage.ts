@@ -45,6 +45,12 @@ export interface IStorage {
   getDonationsByOrganization(orgId: string): Promise<Donation[]>;
   createDonation(donation: InsertDonation): Promise<Donation>;
   getDonationsByUser(userId: string): Promise<Donation[]>;
+
+  getAllUsers(): Promise<User[]>;
+  getAllPosts(): Promise<Post[]>;
+  getAllDonations(): Promise<Donation[]>;
+  getAllEvents(): Promise<Event[]>;
+  deleteUser(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -214,6 +220,34 @@ export class DatabaseStorage implements IStorage {
 
   async getDonationsByUser(userId: string): Promise<Donation[]> {
     return db.select().from(donations).where(eq(donations.donorId, userId)).orderBy(desc(donations.createdAt));
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(asc(users.firstName));
+  }
+
+  async getAllPosts(): Promise<Post[]> {
+    return db.select().from(posts).orderBy(desc(posts.createdAt));
+  }
+
+  async getAllDonations(): Promise<Donation[]> {
+    return db.select().from(donations).orderBy(desc(donations.createdAt));
+  }
+
+  async getAllEvents(): Promise<Event[]> {
+    return db.select().from(events).orderBy(desc(events.date));
+  }
+
+  async deleteUser(id: string): Promise<void> {
+    await db.delete(comments).where(eq(comments.authorId, id));
+    await db.delete(messages).where(or(eq(messages.senderId, id), eq(messages.receiverId, id)));
+    await db.delete(donations).where(eq(donations.donorId, id));
+    const userPosts = await db.select({ id: posts.id }).from(posts).where(eq(posts.authorId, id));
+    for (const p of userPosts) {
+      await db.delete(comments).where(eq(comments.postId, p.id));
+    }
+    await db.delete(posts).where(eq(posts.authorId, id));
+    await db.delete(users).where(eq(users.id, id));
   }
 }
 

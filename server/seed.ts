@@ -139,6 +139,27 @@ export async function seedDatabase() {
     createdUsers.push(user);
   }
 
+  await storage.createUser({
+    username: "admin",
+    password: hashedPassword,
+    email: "admin@legacyconnect.com",
+    firstName: "Platform",
+    lastName: "Admin",
+    avatar: null,
+    bio: "Super administrator of the Legacy Connect platform.",
+    title: "Super Admin",
+    major: null,
+    graduationYear: null,
+    role: "super_admin",
+    status: "alumni",
+    organizationId: org.id,
+    isMentorAvailable: false,
+    pronouns: null,
+    location: null,
+    experience: [],
+    socials: {},
+  } as any);
+
   const postContents = [
     { content: "Excited to announce our upcoming Engineering Career Fair! Over 30 companies will be present. Mark your calendars for next month. This is a great opportunity to network and find internship/full-time positions.", topic: "announcements", authorIndex: 0 },
     { content: "Just wrapped up an incredible workshop on Machine Learning fundamentals. Thank you to everyone who attended! Slides and resources are available in the shared drive.", topic: "main", authorIndex: 1 },
