@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import {
   MapPin, GraduationCap, Briefcase, Mail, Linkedin, Github,
-  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera, Award
+  Twitter, Instagram, Edit, UserCheck, Calendar, Building, ArrowLeft, Camera, Award, Plus, Trash2
 } from "lucide-react";
 import { Dialog as UpgradeDialog, DialogContent as UpgradeDialogContent, DialogHeader as UpgradeDialogHeader, DialogTitle as UpgradeDialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
@@ -44,6 +44,17 @@ const editSchema = z.object({
   }).optional(),
 });
 
+const experienceSchema = z.object({
+  title: z.string().min(1, "Job title is required"),
+  company: z.string().min(1, "Company is required"),
+  startDate: z.string().min(1, "Start date is required"),
+  endDate: z.string().optional(),
+  description: z.string().optional(),
+  current: z.boolean(),
+});
+
+type ExperienceEntry = z.infer<typeof experienceSchema>;
+
 function SocialLink({ icon: Icon, href, label }: { icon: any; href?: string; label: string }) {
   if (!href) return null;
   return (
@@ -67,6 +78,8 @@ export default function ProfilePage() {
   const isOwnProfile = !params.id || params.id === currentUser?.id;
   const [editOpen, setEditOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [expDialogOpen, setExpDialogOpen] = useState(false);
+  const [editingExpIndex, setEditingExpIndex] = useState<number | null>(null);
   const { toast } = useToast();
 
   const { data: profileUser, isLoading } = useQuery<User>({
@@ -161,6 +174,69 @@ export default function ProfilePage() {
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
+
+  const expForm = useForm({
+    resolver: zodResolver(experienceSchema),
+    defaultValues: {
+      title: "",
+      company: "",
+      startDate: "",
+      endDate: "",
+      description: "",
+      current: false,
+    },
+  });
+
+  const currentWatch = expForm.watch("current");
+
+  const saveExperience = useMutation({
+    mutationFn: (entry: ExperienceEntry) => {
+      const existing = ((profileUser?.experience as any[]) || []).slice();
+      if (editingExpIndex !== null) {
+        existing[editingExpIndex] = entry;
+      } else {
+        existing.push(entry);
+      }
+      return apiRequest("PATCH", `/api/users/${profileId}`, { experience: existing });
+    },
+    onSuccess: () => {
+      setExpDialogOpen(false);
+      setEditingExpIndex(null);
+      expForm.reset({ title: "", company: "", startDate: "", endDate: "", description: "", current: false });
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+    },
+  });
+
+  const deleteExperience = useMutation({
+    mutationFn: (index: number) => {
+      const existing = ((profileUser?.experience as any[]) || []).filter((_, i) => i !== index);
+      return apiRequest("PATCH", `/api/users/${profileId}`, { experience: existing });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+    },
+  });
+
+  const openAddExperience = () => {
+    setEditingExpIndex(null);
+    expForm.reset({ title: "", company: "", startDate: "", endDate: "", description: "", current: false });
+    setExpDialogOpen(true);
+  };
+
+  const openEditExperience = (index: number) => {
+    const exp = ((profileUser?.experience as any[]) || [])[index];
+    if (!exp) return;
+    setEditingExpIndex(index);
+    expForm.reset({
+      title: exp.title || "",
+      company: exp.company || "",
+      startDate: exp.startDate || "",
+      endDate: exp.endDate || "",
+      description: exp.description || "",
+      current: exp.current || false,
+    });
+    setExpDialogOpen(true);
+  };
 
   if (isLoading) {
     return (
@@ -483,15 +559,26 @@ export default function ProfilePage() {
         </Card>
       )}
 
-      {experience.length > 0 && (
-        <Card>
-          <CardHeader className="pb-3">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
             <CardTitle className="text-base flex items-center gap-2">
               <Briefcase className="w-4 h-4" />Experience
             </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {experience.map((exp, i) => (
+            {isOwnProfile && (
+              <Button variant="outline" size="sm" onClick={openAddExperience} data-testid="button-add-experience">
+                <Plus className="w-4 h-4 mr-1" />Add
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {experience.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-2" data-testid="text-no-experience">
+              {isOwnProfile ? "Add your work experience to build your professional profile." : "No experience added yet."}
+            </p>
+          ) : (
+            experience.map((exp, i) => (
               <div key={i}>
                 {i > 0 && <Separator className="mb-4" />}
                 <div className="space-y-1">
@@ -502,7 +589,19 @@ export default function ProfilePage() {
                         <Building className="w-3 h-3" />{exp.company}
                       </p>
                     </div>
-                    {exp.current && <Badge variant="secondary" className="text-xs">Current</Badge>}
+                    <div className="flex items-center gap-1">
+                      {exp.current && <Badge variant="secondary" className="text-xs">Current</Badge>}
+                      {isOwnProfile && (
+                        <>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditExperience(i)} data-testid={`button-edit-exp-${i}`}>
+                            <Edit className="w-3 h-3" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteExperience.mutate(i)} data-testid={`button-delete-exp-${i}`}>
+                            <Trash2 className="w-3 h-3" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {exp.startDate} - {exp.current ? "Present" : exp.endDate}
@@ -512,10 +611,48 @@ export default function ProfilePage() {
                   )}
                 </div>
               </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={expDialogOpen} onOpenChange={(open) => { setExpDialogOpen(open); if (!open) setEditingExpIndex(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingExpIndex !== null ? "Edit Experience" : "Add Experience"}</DialogTitle>
+          </DialogHeader>
+          <Form {...expForm}>
+            <form onSubmit={expForm.handleSubmit((data) => saveExperience.mutate(data as ExperienceEntry))} className="space-y-4">
+              <FormField control={expForm.control} name="title" render={({ field }) => (
+                <FormItem><FormLabel>Job Title</FormLabel><FormControl><Input placeholder="e.g. Software Engineer" data-testid="input-exp-title" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <FormField control={expForm.control} name="company" render={({ field }) => (
+                <FormItem><FormLabel>Company</FormLabel><FormControl><Input placeholder="e.g. Google" data-testid="input-exp-company" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <div className="grid grid-cols-2 gap-3">
+                <FormField control={expForm.control} name="startDate" render={({ field }) => (
+                  <FormItem><FormLabel>Start Date</FormLabel><FormControl><Input placeholder="e.g. Jan 2023" data-testid="input-exp-start" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+                <FormField control={expForm.control} name="endDate" render={({ field }) => (
+                  <FormItem><FormLabel>End Date</FormLabel><FormControl><Input placeholder={currentWatch ? "Present" : "e.g. Dec 2024"} disabled={currentWatch} data-testid="input-exp-end" {...field} /></FormControl><FormMessage /></FormItem>
+                )} />
+              </div>
+              <FormField control={expForm.control} name="current" render={({ field }) => (
+                <FormItem className="flex items-center justify-between">
+                  <FormLabel>I currently work here</FormLabel>
+                  <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-exp-current" /></FormControl>
+                </FormItem>
+              )} />
+              <FormField control={expForm.control} name="description" render={({ field }) => (
+                <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea placeholder="Describe your role and responsibilities..." data-testid="input-exp-description" {...field} /></FormControl><FormMessage /></FormItem>
+              )} />
+              <Button type="submit" className="w-full" disabled={saveExperience.isPending} data-testid="button-save-experience">
+                {saveExperience.isPending ? "Saving..." : (editingExpIndex !== null ? "Update Experience" : "Add Experience")}
+              </Button>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
