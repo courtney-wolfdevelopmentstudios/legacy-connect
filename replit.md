@@ -61,7 +61,7 @@ shared/
 5. **Events**: Create events, RSVP, virtual meeting support; chapter admins can bulk-delete all events (clean slate)
 6. **Direct Messages**: Real-time messaging between members
 7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis with custom fiscal year date inputs
-8. **Pro Profiles**: Work history, mentorship toggle, social links; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
+8. **Pro Profiles**: Work history (add/edit/delete), mentorship toggle, social links, graduation year; resume upload (PDF, max 10MB) with view/replace/delete; back button for navigation; alumni officer badges show "Past [Role]"; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
 9. **Dark Mode**: Full theme toggle support
 10. **Super Admin Dashboard**: Platform-wide oversight for users with `super_admin` role
     - **Analytics tab**: Global stats (users, orgs, posts, donations, events, revenue) + per-org breakdown

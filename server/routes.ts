@@ -12,9 +12,11 @@ import { z } from "zod";
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
 const postImagesDir = path.join(process.cwd(), "uploads", "posts");
+const resumeDir = path.join(process.cwd(), "uploads", "resumes");
 fs.mkdirSync(avatarDir, { recursive: true });
 fs.mkdirSync(logoDir, { recursive: true });
 fs.mkdirSync(postImagesDir, { recursive: true });
+fs.mkdirSync(resumeDir, { recursive: true });
 
 const imageFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -58,6 +60,23 @@ const postImageUpload = multer({
   fileFilter: imageFilter,
 });
 
+const resumeFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowed = ["application/pdf"];
+  cb(null, allowed.includes(file.mimetype));
+};
+
+const resumeUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, resumeDir),
+    filename: (req, _file, cb) => {
+      const ext = ".pdf";
+      cb(null, `${req.user!.id}${ext}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: resumeFilter,
+});
+
 function requireAuth(req: any, res: any, next: any) {
   if (!req.isAuthenticated()) return res.status(401).json({ message: "Not authenticated" });
   next();
@@ -65,7 +84,7 @@ function requireAuth(req: any, res: any, next: any) {
 
 const ALLOWED_USER_UPDATE_FIELDS = [
   "firstName", "lastName", "bio", "title", "major", "graduationYear",
-  "pronouns", "location", "isMentorAvailable", "avatar", "experience", "socials",
+  "pronouns", "location", "isMentorAvailable", "avatar", "resume", "experience", "socials",
 ] as const;
 
 function pickAllowedFields(body: any) {
@@ -97,6 +116,30 @@ export async function registerRoutes(
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
     await storage.updateUser(req.user!.id, { avatar: avatarUrl });
     res.json({ avatar: avatarUrl });
+  });
+
+  app.post("/api/users/resume", requireAuth, resumeUpload.single("resume"), async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ message: "Please upload a PDF file" });
+    }
+    const oldUser = await storage.getUser(req.user!.id);
+    if (oldUser?.resume) {
+      const oldPath = path.join(process.cwd(), oldUser.resume.replace(/^\//, ""));
+      fs.unlink(oldPath, () => {});
+    }
+    const resumeUrl = `/uploads/resumes/${req.file.filename}`;
+    await storage.updateUser(req.user!.id, { resume: resumeUrl });
+    res.json({ resume: resumeUrl });
+  });
+
+  app.delete("/api/users/resume", requireAuth, async (req, res) => {
+    const user = await storage.getUser(req.user!.id);
+    if (user?.resume) {
+      const filePath = path.join(process.cwd(), user.resume.replace(/^\//, ""));
+      fs.unlink(filePath, () => {});
+      await storage.updateUser(req.user!.id, { resume: null });
+    }
+    res.json({ message: "Resume removed" });
   });
 
   app.patch("/api/organizations/:id", requireAuth, async (req, res) => {

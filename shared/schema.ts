@@ -45,6 +45,7 @@ export const users = pgTable("users", {
     description: string;
     current: boolean;
   }[]>(),
+  resume: text("resume"),
   socials: jsonb("socials").$type<{
     linkedin?: string;
     github?: string;
