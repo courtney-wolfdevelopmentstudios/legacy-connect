@@ -100,6 +100,29 @@ export async function registerRoutes(
     res.json(org);
   });
 
+  app.patch("/api/organizations/:id/giving-settings", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.status !== "alumni") {
+      return res.status(403).json({ message: "Only alumni can update giving settings" });
+    }
+    if (user.organizationId !== req.params.id) {
+      return res.status(403).json({ message: "You can only update your own organization" });
+    }
+    const allowed: Record<string, any> = {};
+    if ("givingGoal" in req.body && typeof req.body.givingGoal === "number" && req.body.givingGoal > 0) {
+      allowed.givingGoal = req.body.givingGoal;
+    }
+    if ("givingYearType" in req.body && ["calendar", "fiscal"].includes(req.body.givingYearType)) {
+      allowed.givingYearType = req.body.givingYearType;
+    }
+    if (Object.keys(allowed).length === 0) {
+      return res.status(400).json({ message: "No valid fields to update" });
+    }
+    const org = await storage.updateOrganization(req.params.id, allowed);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    res.json(org);
+  });
+
   app.post("/api/organizations/:id/logo", requireAuth, logoUpload.single("logo"), async (req, res) => {
     const user = req.user!;
     if (user.role !== "president") {

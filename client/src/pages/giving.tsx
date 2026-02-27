@@ -8,13 +8,26 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
-import { Heart, DollarSign, TrendingUp, Users, Repeat } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Heart, DollarSign, TrendingUp, Users, Repeat, Settings, Calendar, Building } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { Donation } from "@shared/schema";
+import type { Donation, Organization } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
 
 const presetAmounts = [10, 25, 50, 100, 250, 500];
+
+function getYearLabel(yearType: string) {
+  if (yearType === "fiscal") {
+    const now = new Date();
+    const month = now.getMonth();
+    const year = now.getFullYear();
+    const fyStart = month >= 6 ? year : year - 1;
+    return `FY ${fyStart}–${fyStart + 1}`;
+  }
+  return `${new Date().getFullYear()}`;
+}
 
 export default function GivingPage() {
   const { user } = useAuth();
@@ -22,6 +35,14 @@ export default function GivingPage() {
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [isRecurring, setIsRecurring] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editGoal, setEditGoal] = useState("");
+  const [editYearType, setEditYearType] = useState("calendar");
+
+  const { data: org } = useQuery<Organization>({
+    queryKey: ["/api/organizations", orgId],
+    enabled: !!orgId,
+  });
 
   const { data: donations, isLoading } = useQuery<Donation[]>({
     queryKey: ["/api/organizations", orgId, "donations"],
@@ -39,10 +60,20 @@ export default function GivingPage() {
     },
   });
 
+  const updateSettings = useMutation({
+    mutationFn: (data: { givingGoal: number; givingYearType: string }) =>
+      apiRequest("PATCH", `/api/organizations/${orgId}/giving-settings`, data),
+    onSuccess: () => {
+      setSettingsOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId] });
+    },
+  });
+
+  const goalAmount = org?.givingGoal || 100000;
+  const yearType = org?.givingYearType || "calendar";
   const totalRaised = (donations || []).reduce((sum, d) => sum + d.amount, 0);
   const uniqueDonors = new Set((donations || []).map((d) => d.donorId)).size;
   const recurringCount = (donations || []).filter((d) => d.isRecurring).length;
-  const goalAmount = 100000;
   const progressPercent = Math.min((totalRaised / goalAmount) * 100, 100);
 
   const handleDonate = () => {
@@ -56,11 +87,89 @@ export default function GivingPage() {
     });
   };
 
+  const openSettings = () => {
+    setEditGoal(String(goalAmount / 100));
+    setEditYearType(yearType);
+    setSettingsOpen(true);
+  };
+
+  const saveSettings = () => {
+    const goalCents = Math.round(parseFloat(editGoal) * 100);
+    if (isNaN(goalCents) || goalCents <= 0) return;
+    updateSettings.mutate({ givingGoal: goalCents, givingYearType: editYearType });
+  };
+
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold" data-testid="text-giving-title">Support Your Chapter</h1>
-        <p className="text-muted-foreground text-sm">Every contribution makes a difference</p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="text-giving-title">Support Your Chapter</h1>
+          <p className="text-muted-foreground text-sm">Every contribution makes a difference</p>
+        </div>
+        <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <DialogTrigger asChild>
+            <Button variant="outline" size="sm" onClick={openSettings} data-testid="button-giving-settings">
+              <Settings className="w-4 h-4 mr-1" />
+              Goal Settings
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Giving Goal Settings</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 pt-2">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Annual Goal Amount</label>
+                <div className="relative">
+                  <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    type="number"
+                    value={editGoal}
+                    onChange={(e) => setEditGoal(e.target.value)}
+                    className="pl-9"
+                    placeholder="e.g. 1000"
+                    data-testid="input-goal-amount"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Year Basis</label>
+                <Select value={editYearType} onValueChange={setEditYearType}>
+                  <SelectTrigger data-testid="select-year-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="calendar" data-testid="option-calendar">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-4 h-4" />
+                        Calendar Year (Jan – Dec)
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="fiscal" data-testid="option-fiscal">
+                      <div className="flex items-center gap-2">
+                        <Building className="w-4 h-4" />
+                        Fiscal Year (Jul – Jun)
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {editYearType === "calendar"
+                    ? "Tracks donations from January 1 to December 31."
+                    : "Tracks donations from July 1 to June 30 of the following year."}
+                </p>
+              </div>
+              <Button
+                className="w-full"
+                onClick={saveSettings}
+                disabled={updateSettings.isPending || !editGoal || parseFloat(editGoal) <= 0}
+                data-testid="button-save-settings"
+              >
+                {updateSettings.isPending ? "Saving..." : "Save Settings"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -108,8 +217,12 @@ export default function GivingPage() {
       <Card>
         <CardContent className="p-5 space-y-2">
           <div className="flex items-center justify-between gap-4">
-            <p className="text-sm font-medium">Annual Goal</p>
-            <p className="text-sm text-muted-foreground">
+            <div>
+              <p className="text-sm font-medium" data-testid="text-goal-label">
+                {yearType === "fiscal" ? "Fiscal" : "Calendar"} Year Goal ({getYearLabel(yearType)})
+              </p>
+            </div>
+            <p className="text-sm text-muted-foreground" data-testid="text-goal-progress">
               ${(totalRaised / 100).toLocaleString()} / ${(goalAmount / 100).toLocaleString()}
             </p>
           </div>

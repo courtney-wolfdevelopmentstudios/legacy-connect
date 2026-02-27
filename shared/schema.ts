@@ -13,6 +13,8 @@ export const organizations = pgTable("organizations", {
   secondaryColor: text("secondary_color").default("#1E40AF"),
   tier: text("tier").notNull().default("basic"),
   isActive: boolean("is_active").notNull().default(true),
+  givingGoal: integer("giving_goal").default(100000),
+  givingYearType: text("giving_year_type").notNull().default("calendar"),
 });
 
 export const users = pgTable("users", {
