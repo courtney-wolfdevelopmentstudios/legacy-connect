@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useTierAccess } from "@/hooks/use-tier";
-import { Link, Redirect } from "wouter";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useLocation } from "wouter";
 import {
   Users,
   Building2,
@@ -71,8 +72,10 @@ function StatCard({
 
 function ChapterCard({
   chapter,
+  onSwitch,
 }: {
   chapter: RollupAnalytics["chapters"][0];
+  onSwitch: (orgId: string) => void;
 }) {
   return (
     <Card className="hover-elevate" data-testid={`card-chapter-${chapter.organizationId}`}>
@@ -81,11 +84,14 @@ function ChapterCard({
           <h3 className="font-semibold text-sm truncate" data-testid={`text-chapter-name-${chapter.organizationId}`}>
             {chapter.organizationName}
           </h3>
-          <Link href={`/feed`}>
-            <Button size="icon" variant="ghost" data-testid={`button-view-chapter-${chapter.organizationId}`}>
-              <ArrowRight className="w-4 h-4" />
-            </Button>
-          </Link>
+          <Button
+            size="icon"
+            variant="ghost"
+            data-testid={`button-view-chapter-${chapter.organizationId}`}
+            onClick={() => onSwitch(chapter.organizationId)}
+          >
+            <ArrowRight className="w-4 h-4" />
+          </Button>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-0.5">
@@ -133,6 +139,7 @@ function ChapterCard({
 export default function EnterprisePage() {
   const { user } = useAuth();
   const { isEnterprise, org, primaryOrgId, primaryOrg } = useTierAccess();
+  const [, setLocation] = useLocation();
 
   const { data: rollup, isLoading: rollupLoading } = useQuery<RollupAnalytics>({
     queryKey: ["/api/organizations", primaryOrgId, "rollup", "analytics"],
@@ -142,6 +149,15 @@ export default function EnterprisePage() {
   const { data: children, isLoading: childrenLoading } = useQuery<Organization[]>({
     queryKey: ["/api/organizations", primaryOrgId, "children"],
     enabled: !!primaryOrgId && isEnterprise(),
+  });
+
+  const switchChapter = useMutation({
+    mutationFn: (organizationId: string) => apiRequest("POST", "/api/users/switch-chapter", { organizationId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      queryClient.invalidateQueries();
+      setLocation("/feed");
+    },
   });
 
   if (!isEnterprise()) {
@@ -252,7 +268,7 @@ export default function EnterprisePage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {chapters.map((chapter) => (
-              <ChapterCard key={chapter.organizationId} chapter={chapter} />
+              <ChapterCard key={chapter.organizationId} chapter={chapter} onSwitch={(orgId) => switchChapter.mutate(orgId)} />
             ))}
           </div>
         )}
