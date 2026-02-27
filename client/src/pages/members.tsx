@@ -52,7 +52,7 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="font-semibold text-sm">{member.firstName} {member.lastName}</p>
                 {(roleLabel || displayTitle) && (
-                  <span className="text-sm font-medium text-primary">{roleLabel || displayTitle}</span>
+                  <Badge variant="secondary" className="text-xs">{roleLabel || displayTitle}</Badge>
                 )}
                 {member.isMentorAvailable && <Badge className="text-xs">Mentor</Badge>}
               </div>
@@ -82,10 +82,10 @@ function MemberCard({ member, layout }: { member: User; layout: "grid" | "list" 
             <AvatarFallback className="bg-primary/10 text-primary text-lg font-semibold">{initials}</AvatarFallback>
           </Avatar>
           <p className="font-semibold text-sm mb-1">{member.firstName} {member.lastName}</p>
-          {(roleLabel || displayTitle) && (
-            <p className="text-sm font-medium text-primary mb-2">{roleLabel || displayTitle}</p>
-          )}
           <div className="flex flex-col items-center gap-1.5">
+            {(roleLabel || displayTitle) && (
+              <Badge variant="secondary" className="text-xs">{roleLabel || displayTitle}</Badge>
+            )}
             {member.isMentorAvailable && (
               <Badge className="text-xs">
                 <UserCheck className="w-3 h-3 mr-1" />Mentor
