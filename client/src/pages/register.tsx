@@ -18,6 +18,7 @@ const registerSchema = z.object({
   username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(8, "Password must be at least 8 characters"),
   organizationId: z.string().optional(),
+  status: z.enum(["student", "alumni"]),
 });
 
 type RegisterData = z.infer<typeof registerSchema>;
@@ -28,7 +29,7 @@ export default function RegisterPage() {
 
   const form = useForm<RegisterData>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", username: "", password: "", organizationId: "" },
+    defaultValues: { firstName: "", lastName: "", email: "", username: "", password: "", organizationId: "", status: "student" },
   });
 
   const onSubmit = (data: RegisterData) => {
@@ -152,6 +153,27 @@ export default function RegisterPage() {
                     )}
                   />
                 )}
+                <FormField
+                  control={form.control}
+                  name="status"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>I am a...</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-status">
+                            <SelectValue placeholder="Select your membership type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="student" data-testid="option-student">Current Student</SelectItem>
+                          <SelectItem value="alumni" data-testid="option-alumni">Alumni / Graduate</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <Button type="submit" className="w-full" disabled={register.isPending} data-testid="button-register">
                   {register.isPending ? "Creating account..." : "Create Account"}
                 </Button>

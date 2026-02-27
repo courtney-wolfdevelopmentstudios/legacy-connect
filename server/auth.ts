@@ -80,11 +80,13 @@ export function setupAuth(app: Express) {
 
   app.post("/api/auth/register", async (req, res, next) => {
     try {
-      const { username, password, email, firstName, lastName, organizationId } = req.body;
+      const { username, password, email, firstName, lastName, organizationId, status } = req.body;
       const existingUser = await storage.getUserByUsername(username);
       if (existingUser) return res.status(400).json({ message: "Username already exists" });
       const existingEmail = await storage.getUserByEmail(email);
       if (existingEmail) return res.status(400).json({ message: "Email already exists" });
+
+      const validStatus = status === "alumni" ? "alumni" : "student";
 
       const user = await storage.createUser({
         username,
@@ -94,7 +96,7 @@ export function setupAuth(app: Express) {
         lastName,
         organizationId: organizationId || null,
         role: "member",
-        status: "student",
+        status: validStatus,
         isMentorAvailable: false,
       });
 

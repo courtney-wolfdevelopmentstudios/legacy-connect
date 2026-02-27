@@ -37,7 +37,7 @@ export function useRegister() {
   const [, setLocation] = useLocation();
 
   return useMutation({
-    mutationFn: async (data: { username: string; password: string; email: string; firstName: string; lastName: string; organizationId?: string }) => {
+    mutationFn: async (data: { username: string; password: string; email: string; firstName: string; lastName: string; organizationId?: string; status?: string }) => {
       const res = await apiRequest("POST", "/api/auth/register", data);
       return res.json();
     },
