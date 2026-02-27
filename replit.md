@@ -53,7 +53,7 @@ shared/
 
 ## Key Features
 
-1. **Multi-tenant**: Organizations with custom branding
+1. **Multi-tenant**: Organizations with custom branding; admin (president) can update chapter name and upload logo via sidebar header
 2. **Auth**: Session-based login/register
 3. **Threads Feed**: Social wall with topics, likes, comments
 4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; alumni officers labeled "Past [Role]"

@@ -9,24 +9,38 @@ import { setupAuth } from "./auth";
 import { seedDatabase } from "./seed";
 import { z } from "zod";
 
-const uploadDir = path.join(process.cwd(), "uploads", "avatars");
-fs.mkdirSync(uploadDir, { recursive: true });
+const avatarDir = path.join(process.cwd(), "uploads", "avatars");
+const logoDir = path.join(process.cwd(), "uploads", "logos");
+fs.mkdirSync(avatarDir, { recursive: true });
+fs.mkdirSync(logoDir, { recursive: true });
 
-const avatarStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (req, _file, cb) => {
-    const ext = path.extname(_file.originalname) || ".jpg";
-    cb(null, `${req.user!.id}${ext}`);
-  },
+const imageFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
+  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  cb(null, allowed.includes(file.mimetype));
+};
+
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, avatarDir),
+    filename: (req, _file, cb) => {
+      const ext = path.extname(_file.originalname) || ".jpg";
+      cb(null, `${req.user!.id}${ext}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: imageFilter,
 });
 
-const upload = multer({
-  storage: avatarStorage,
+const logoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, logoDir),
+    filename: (req, _file, cb) => {
+      const ext = path.extname(_file.originalname) || ".jpg";
+      cb(null, `${req.user!.organizationId}${ext}`);
+    },
+  }),
   limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-    cb(null, allowed.includes(file.mimetype));
-  },
+  fileFilter: imageFilter,
 });
 
 function requireAuth(req: any, res: any, next: any) {
@@ -56,18 +70,55 @@ export async function registerRoutes(
 
   app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
-  app.post("/api/users/avatar", requireAuth, upload.single("avatar"), async (req, res) => {
+  app.post("/api/users/avatar", requireAuth, avatarUpload.single("avatar"), async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "No valid image file provided. Accepted formats: JPEG, PNG, WebP, GIF (max 5MB)" });
     }
     const oldUser = await storage.getUser(req.user!.id);
     if (oldUser?.avatar) {
-      const oldPath = path.join(process.cwd(), oldUser.avatar);
+      const oldPath = path.join(process.cwd(), oldUser.avatar.replace(/^\//, ""));
       fs.unlink(oldPath, () => {});
     }
     const avatarUrl = `/uploads/avatars/${req.file.filename}`;
     await storage.updateUser(req.user!.id, { avatar: avatarUrl });
     res.json({ avatar: avatarUrl });
+  });
+
+  app.patch("/api/organizations/:id", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "president") {
+      return res.status(403).json({ message: "Only the chapter president can update organization settings" });
+    }
+    if (user.organizationId !== req.params.id) {
+      return res.status(403).json({ message: "You can only update your own organization" });
+    }
+    const allowed: Record<string, any> = {};
+    if ("name" in req.body) allowed.name = req.body.name;
+    if ("description" in req.body) allowed.description = req.body.description;
+    const org = await storage.updateOrganization(req.params.id, allowed);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    res.json(org);
+  });
+
+  app.post("/api/organizations/:id/logo", requireAuth, logoUpload.single("logo"), async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "president") {
+      return res.status(403).json({ message: "Only the chapter president can update the logo" });
+    }
+    if (user.organizationId !== req.params.id) {
+      return res.status(403).json({ message: "You can only update your own organization" });
+    }
+    if (!req.file) {
+      return res.status(400).json({ message: "No valid image file provided" });
+    }
+    const org = await storage.getOrganization(req.params.id);
+    if (org?.logo) {
+      const oldPath = path.join(process.cwd(), org.logo.replace(/^\//, ""));
+      fs.unlink(oldPath, () => {});
+    }
+    const logoUrl = `/uploads/logos/${req.file.filename}`;
+    const updated = await storage.updateOrganization(req.params.id, { logo: logoUrl });
+    res.json(updated);
   });
 
   app.get("/api/organizations", async (_req, res) => {

@@ -23,6 +23,7 @@ export interface IStorage {
   getOrganization(id: string): Promise<Organization | undefined>;
   getOrganizationBySlug(slug: string): Promise<Organization | undefined>;
   createOrganization(org: InsertOrganization): Promise<Organization>;
+  updateOrganization(id: string, data: Partial<Organization>): Promise<Organization | undefined>;
   getAllOrganizations(): Promise<Organization[]>;
 
   getPostsByOrganization(orgId: string): Promise<Post[]>;
@@ -88,6 +89,11 @@ export class DatabaseStorage implements IStorage {
 
   async createOrganization(org: InsertOrganization): Promise<Organization> {
     const [result] = await db.insert(organizations).values(org).returning();
+    return result;
+  }
+
+  async updateOrganization(id: string, data: Partial<Organization>): Promise<Organization | undefined> {
+    const [result] = await db.update(organizations).set(data).where(eq(organizations.id, id)).returning();
     return result;
   }
 

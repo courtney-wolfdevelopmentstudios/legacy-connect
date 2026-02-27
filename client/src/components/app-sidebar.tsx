@@ -1,5 +1,6 @@
+import { useState, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon } from "lucide-react";
+import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -15,8 +16,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAuth, useLogout } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Organization } from "@shared/schema";
 
 const baseNavItems = [
   { title: "Feed", url: "/feed", icon: Newspaper },
@@ -31,6 +36,41 @@ export function AppSidebar() {
   const { user } = useAuth();
   const logout = useLogout();
   const { theme, toggleTheme } = useTheme();
+  const [editingName, setEditingName] = useState(false);
+  const [newName, setNewName] = useState("");
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  const { data: org } = useQuery<Organization>({
+    queryKey: ["/api/organizations", user?.organizationId],
+    enabled: !!user?.organizationId,
+  });
+
+  const isAdmin = user?.role === "president";
+
+  const updateName = useMutation({
+    mutationFn: (name: string) => apiRequest("PATCH", `/api/organizations/${user!.organizationId}`, { name }),
+    onSuccess: () => {
+      setEditingName(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", user?.organizationId] });
+    },
+  });
+
+  const uploadLogo = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append("logo", file);
+      const res = await fetch(`/api/organizations/${user!.organizationId}/logo`, { method: "POST", body: formData, credentials: "include" });
+      if (!res.ok) throw new Error("Upload failed");
+      return res.json();
+    },
+    onSuccess: () => {
+      if (logoInputRef.current) logoInputRef.current.value = "";
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", user?.organizationId] });
+    },
+    onError: () => {
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    },
+  });
 
   const navItems = user?.status === "alumni"
     ? [...baseNavItems.slice(0, 4), { title: "Giving", url: "/giving", icon: Heart }, ...baseNavItems.slice(4)]
@@ -40,20 +80,100 @@ export function AppSidebar() {
     ? `${user.firstName?.[0] || ""}${user.lastName?.[0] || ""}`
     : "LC";
 
+  const orgName = org?.name || "Legacy Connect";
+  const orgInitials = orgName.split(" ").map((w: string) => w[0]).join("").slice(0, 2).toUpperCase();
+
   return (
     <Sidebar>
       <SidebarHeader className="p-4">
-        <Link href="/feed" data-testid="link-home">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-primary flex items-center justify-center">
-              <span className="text-primary-foreground font-bold text-sm">LC</span>
-            </div>
-            <div>
-              <h2 className="font-semibold text-sm leading-tight">Legacy Connect</h2>
-              <p className="text-xs text-muted-foreground leading-tight">Community Platform</p>
-            </div>
+        <div className="flex items-center gap-3">
+          <div className="relative flex-shrink-0">
+            {org?.logo ? (
+              <img src={org.logo} alt={orgName} className="w-9 h-9 rounded-md object-cover" data-testid="img-org-logo" />
+            ) : (
+              <div className="w-9 h-9 rounded-md bg-primary flex items-center justify-center">
+                <span className="text-primary-foreground font-bold text-sm">{orgInitials}</span>
+              </div>
+            )}
+            {isAdmin && (
+              <>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  data-testid="input-logo-upload"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) uploadLogo.mutate(file);
+                  }}
+                />
+                <Button
+                  size="icon"
+                  variant="default"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={uploadLogo.isPending}
+                  data-testid="button-upload-logo"
+                  className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full shadow-md p-0"
+                >
+                  <Camera className="w-2.5 h-2.5" />
+                </Button>
+              </>
+            )}
           </div>
-        </Link>
+          <div className="flex-1 min-w-0">
+            {editingName ? (
+              <div className="flex items-center gap-1">
+                <Input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="h-6 text-sm px-1"
+                  data-testid="input-org-name"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newName.trim()) updateName.mutate(newName.trim());
+                    if (e.key === "Escape") setEditingName(false);
+                  }}
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-5 w-5"
+                  onClick={() => { if (newName.trim()) updateName.mutate(newName.trim()); }}
+                  data-testid="button-save-org-name"
+                >
+                  <Check className="w-3 h-3" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-5 w-5"
+                  onClick={() => setEditingName(false)}
+                >
+                  <X className="w-3 h-3" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 group">
+                <Link href="/feed" data-testid="link-home">
+                  <h2 className="font-semibold text-sm leading-tight truncate" data-testid="text-org-name">{orgName}</h2>
+                </Link>
+                {isAdmin && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => { setNewName(orgName); setEditingName(true); }}
+                    data-testid="button-edit-org-name"
+                  >
+                    <Edit className="w-3 h-3" />
+                  </Button>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground leading-tight">Community Platform</p>
+          </div>
+        </div>
       </SidebarHeader>
       <SidebarSeparator />
       <SidebarContent>
