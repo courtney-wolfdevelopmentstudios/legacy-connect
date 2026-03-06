@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Heart, DollarSign, TrendingUp, Users, Repeat, Settings, Calendar, Building, Lock } from "lucide-react";
+import { Heart, DollarSign, Users, Repeat, Settings, Calendar, Building, Lock, Landmark, CheckCircle2, ExternalLink, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Donation, Organization } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
+import { useSearch } from "wouter";
 
 const presetAmounts = [10, 25, 50, 100, 250, 500];
 
@@ -47,6 +49,7 @@ function getYearLabel(yearType: string, fiscalStart?: string | null, fiscalEnd?:
 
 export default function GivingPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const { canAccessGiving, tier, activeOrgId } = useTierAccess();
   const orgId = activeOrgId;
   const [amount, setAmount] = useState("");
@@ -58,6 +61,13 @@ export default function GivingPage() {
   const [editFiscalStart, setEditFiscalStart] = useState("07-01");
   const [editFiscalEnd, setEditFiscalEnd] = useState("06-30");
   const hasAccess = canAccessGiving();
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+
+  const searchString = useSearch();
+  const params = new URLSearchParams(searchString);
+  const paymentStatus = params.get("payment");
+  const sessionId = params.get("session_id");
+  const stripeConnect = params.get("stripe_connect");
 
   const { data: org } = useQuery<Organization>({
     queryKey: ["/api/organizations", orgId],
@@ -69,15 +79,87 @@ export default function GivingPage() {
     enabled: !!orgId && hasAccess,
   });
 
-  const donateMutation = useMutation({
-    mutationFn: (data: { organizationId: string; amount: number; isRecurring: boolean; message: string }) =>
-      apiRequest("POST", "/api/donations", data),
-    onSuccess: () => {
-      setAmount("");
-      setMessage("");
-      setIsRecurring(false);
-      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "donations"] });
+  const { data: stripeStatus } = useQuery<{ connected: boolean; chargesEnabled: boolean; payoutsEnabled: boolean }>({
+    queryKey: ["/api/organizations", orgId, "stripe-connect", "status"],
+    enabled: !!orgId && hasAccess,
+    queryFn: async () => {
+      const res = await fetch(`/api/organizations/${orgId}/stripe-connect/status`, { credentials: 'include' });
+      return res.json();
     },
+  });
+
+  const confirmPayment = useMutation({
+    mutationFn: async (sid: string) => {
+      const res = await apiRequest("POST", "/api/donations/confirm", { sessionId: sid });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "donations"] });
+      toast({ title: "Donation recorded successfully!" });
+    },
+  });
+
+  useEffect(() => {
+    if (paymentStatus === "success" && sessionId) {
+      confirmPayment.mutate(sessionId);
+      window.history.replaceState({}, '', '/giving');
+    }
+    if (paymentStatus === "cancelled") {
+      toast({ title: "Payment cancelled", variant: "destructive" });
+      window.history.replaceState({}, '', '/giving');
+    }
+    if (stripeConnect === "complete") {
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "stripe-connect", "status"] });
+      toast({ title: "Bank account connected successfully!" });
+      window.history.replaceState({}, '', '/giving');
+    }
+    if (stripeConnect === "refresh") {
+      toast({ title: "Please try connecting again", variant: "destructive" });
+      window.history.replaceState({}, '', '/giving');
+    }
+  }, [paymentStatus, sessionId, stripeConnect]);
+
+  const donateMutation = useMutation({
+    mutationFn: async (data: { organizationId: string; amount: number; isRecurring: boolean; message: string }) => {
+      const res = await apiRequest("POST", "/api/donations", data);
+      return res.json();
+    },
+    onSuccess: (result) => {
+      if (result.checkoutUrl) {
+        window.location.href = result.checkoutUrl;
+      } else {
+        setAmount("");
+        setMessage("");
+        setIsRecurring(false);
+        queryClient.invalidateQueries({ queryKey: ["/api/organizations", orgId, "donations"] });
+        toast({ title: "Donation recorded!" });
+      }
+    },
+    onError: (error: Error) => {
+      toast({ title: "Donation failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const connectStripe = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/organizations/${orgId}/stripe-connect/onboard`);
+      return res.json();
+    },
+    onSuccess: (result) => {
+      if (result.url) window.location.href = result.url;
+    },
+    onError: () => toast({ title: "Failed to start bank connection", variant: "destructive" }),
+  });
+
+  const openStripeDashboard = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/organizations/${orgId}/stripe-connect/dashboard`);
+      return res.json();
+    },
+    onSuccess: (result) => {
+      if (result.url) window.open(result.url, '_blank');
+    },
+    onError: () => toast({ title: "Failed to open dashboard", variant: "destructive" }),
   });
 
   const updateSettings = useMutation({
@@ -154,6 +236,8 @@ export default function GivingPage() {
       </div>
     );
   }
+
+  const hasStripeConnect = stripeStatus?.connected && stripeStatus?.chargesEnabled;
 
   return (
     <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
@@ -256,6 +340,60 @@ export default function GivingPage() {
         </Dialog>
       </div>
 
+      {isAdmin && (
+        <Card data-testid="card-stripe-connect">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                  <Landmark className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <p className="font-medium text-sm">Bank Account</p>
+                  {hasStripeConnect ? (
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
+                      <p className="text-xs text-green-600" data-testid="text-stripe-connected">Connected — ready to receive donations</p>
+                    </div>
+                  ) : stripeStatus?.connected ? (
+                    <div className="flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                      <p className="text-xs text-amber-600" data-testid="text-stripe-pending">Onboarding incomplete — finish setup to accept payments</p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground" data-testid="text-stripe-not-connected">Connect a bank account to receive donations</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {hasStripeConnect ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openStripeDashboard.mutate()}
+                    disabled={openStripeDashboard.isPending}
+                    data-testid="button-stripe-dashboard"
+                  >
+                    <ExternalLink className="w-4 h-4 mr-1" />
+                    Dashboard
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    onClick={() => connectStripe.mutate()}
+                    disabled={connectStripe.isPending}
+                    data-testid="button-connect-bank"
+                  >
+                    <Landmark className="w-4 h-4 mr-1" />
+                    {connectStripe.isPending ? "Connecting..." : stripeStatus?.connected ? "Finish Setup" : "Connect Bank Account"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardContent className="p-5">
@@ -356,17 +494,19 @@ export default function GivingPage() {
               className="min-h-[60px]"
               data-testid="input-donation-message"
             />
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium">Monthly Recurring</p>
-                <p className="text-xs text-muted-foreground">Automatic monthly donation</p>
+            {!hasStripeConnect && (
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Monthly Recurring</p>
+                  <p className="text-xs text-muted-foreground">Automatic monthly donation</p>
+                </div>
+                <Switch
+                  checked={isRecurring}
+                  onCheckedChange={setIsRecurring}
+                  data-testid="switch-recurring"
+                />
               </div>
-              <Switch
-                checked={isRecurring}
-                onCheckedChange={setIsRecurring}
-                data-testid="switch-recurring"
-              />
-            </div>
+            )}
             <Button
               className="w-full"
               disabled={!amount || parseFloat(amount) <= 0 || donateMutation.isPending}
@@ -377,6 +517,11 @@ export default function GivingPage() {
                 ? "Processing..."
                 : `Donate $${amount || "0"}${isRecurring ? "/month" : ""}`}
             </Button>
+            {hasStripeConnect && (
+              <p className="text-xs text-center text-muted-foreground">
+                Secure payment powered by Stripe
+              </p>
+            )}
           </CardContent>
         </Card>
 

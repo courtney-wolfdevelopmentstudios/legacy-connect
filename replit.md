@@ -49,6 +49,8 @@ server/
   rate-limit.ts        - Rate limiting middleware (auth, API, upload limits)
   validation.ts        - Zod validation schemas for all API endpoints
   csrf.ts              - CSRF protection middleware (double-submit cookie pattern)
+  stripeClient.ts      - Stripe SDK client, credential fetching, StripeSync singleton
+  webhookHandlers.ts   - Stripe webhook processing
 shared/
   schema.ts            - Drizzle schema definitions
 ```
@@ -113,6 +115,13 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 5. **Events**: Create events, RSVP, virtual meeting support; org admins can bulk-delete all events (Professional+ tier)
 6. **Direct Messages**: Real-time messaging between members
 7. **Giving Page**: Alumni-only access (hidden from sidebar, route-guarded, and API-protected for non-alumni); donations with recurring support, analytics; configurable annual goal amount and calendar/fiscal year basis (Professional+ tier)
+    - **Stripe Connect**: Org admins can connect a bank account via Stripe Connect Express onboarding
+    - If connected: donations redirect to Stripe Checkout, funds are transferred to the org's bank (5% platform fee)
+    - After payment: donation is confirmed and recorded via `/api/donations/confirm`
+    - If not connected: donations are recorded locally (no real payment processing)
+    - Admin bank account card shows connection status + "Connect Bank Account" or "Dashboard" button
+    - Stripe webhook processes events at `/api/stripe/webhook` (registered before express.json())
+    - Stripe schema auto-initialized on startup via `stripe-replit-sync` (runMigrations, syncBackfill)
 8. **Pro Profiles**: Work history (add/edit/delete), mentorship toggle, social links, graduation year; resume upload (PDF, max 10MB) with view/replace/delete; back button for navigation; position displayed from title field; professional headshot upload (JPEG/PNG/WebP/GIF, max 5MB) displayed across all views
 9. **Dark Mode**: Full theme toggle support
 10. **Super Admin Dashboard**: Platform-wide oversight for users with `super_admin` role

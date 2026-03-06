@@ -19,6 +19,7 @@ export const organizations = pgTable("organizations", {
   fiscalYearEnd: text("fiscal_year_end").default("06-30"),
   parentOrganizationId: varchar("parent_organization_id"),
   inviteCode: text("invite_code").unique(),
+  stripeConnectAccountId: text("stripe_connect_account_id"),
 });
 
 export const users = pgTable("users", {
@@ -110,6 +111,7 @@ export const donations = pgTable("donations", {
   amount: integer("amount").notNull(),
   isRecurring: boolean("is_recurring").notNull().default(false),
   message: text("message"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

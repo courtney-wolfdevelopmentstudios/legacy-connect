@@ -14,6 +14,7 @@ import { csrfProtection, csrfTokenEndpoint } from "./csrf";
 import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, validateBody } from "./validation";
 import { randomBytes } from "crypto";
 import { sendJoinRequestNotification, sendJoinRequestDecision } from "./email";
+import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
@@ -488,17 +489,218 @@ export async function registerRoutes(
     if (!validation.success) return res.status(400).json({ message: validation.error });
     const data = validation.data;
 
+    const org = await storage.getOrganization(data.organizationId);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+
+    if (org.stripeConnectAccountId) {
+      try {
+        const stripe = await getUncachableStripeClient();
+
+        const account = await stripe.accounts.retrieve(org.stripeConnectAccountId);
+        if (!account.charges_enabled) {
+          return res.status(400).json({ message: "This organization's payment account is not fully set up. Please contact the organization admin." });
+        }
+
+        const amountCents = data.amount;
+        const platformFee = Math.round(amountCents * 0.05);
+
+        const session = await stripe.checkout.sessions.create({
+          payment_method_types: ['card'],
+          line_items: [{
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: `Donation to ${org.name}`,
+                description: data.message || `Supporting ${org.name}`,
+              },
+              unit_amount: amountCents,
+            },
+            quantity: 1,
+          }],
+          mode: 'payment',
+          payment_intent_data: {
+            application_fee_amount: platformFee,
+            transfer_data: {
+              destination: org.stripeConnectAccountId,
+            },
+          },
+          metadata: {
+            donorId: req.user!.id,
+            organizationId: data.organizationId,
+            isRecurring: String(data.isRecurring || false),
+            message: data.message || '',
+          },
+          success_url: `${req.protocol}://${req.get('host')}/giving?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${req.protocol}://${req.get('host')}/giving?payment=cancelled`,
+        });
+
+        return res.json({ checkoutUrl: session.url });
+      } catch (error: any) {
+        console.error('Stripe checkout error:', error);
+        return res.status(500).json({ message: "Failed to create payment session" });
+      }
+    }
+
     const donation = await storage.createDonation({
       ...data,
       donorId: req.user!.id,
     });
 
-    const org = await storage.getOrganization(donation.organizationId);
     if (org) {
       sendDonationReceiptEmail(req.user!, donation, org).catch(() => {});
     }
 
     res.status(201).json(donation);
+  });
+
+  app.post("/api/donations/confirm", requireAuth, async (req, res) => {
+    const { sessionId } = req.body;
+    if (!sessionId) return res.status(400).json({ message: "Session ID required" });
+
+    try {
+      const stripe = await getUncachableStripeClient();
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+      if (session.payment_status !== 'paid') {
+        return res.status(400).json({ message: "Payment not completed" });
+      }
+
+      const metadata = session.metadata || {};
+      if (!metadata.organizationId || !metadata.donorId) {
+        return res.status(400).json({ message: "Invalid session — missing donation metadata" });
+      }
+
+      const metaOrg = await storage.getOrganization(metadata.organizationId);
+      if (!metaOrg) {
+        return res.status(400).json({ message: "Organization from payment session not found" });
+      }
+
+      const existingDonation = await storage.getDonationsByOrganization(metadata.organizationId);
+      const alreadyRecorded = existingDonation.find(d => d.stripePaymentIntentId === session.payment_intent);
+      if (alreadyRecorded) {
+        return res.json(alreadyRecorded);
+      }
+
+      const donation = await storage.createDonation({
+        donorId: metadata.donorId,
+        organizationId: metadata.organizationId,
+        amount: session.amount_total || 0,
+        isRecurring: metadata.isRecurring === 'true',
+        message: metadata.message || null,
+        stripePaymentIntentId: session.payment_intent as string,
+      });
+
+      const org = await storage.getOrganization(donation.organizationId);
+      const donor = await storage.getUser(donation.donorId);
+      if (org && donor) {
+        sendDonationReceiptEmail(donor, donation, org).catch(() => {});
+      }
+
+      res.json(donation);
+    } catch (error: any) {
+      console.error('Donation confirm error:', error);
+      res.status(500).json({ message: "Failed to confirm donation" });
+    }
+  });
+
+  app.get("/api/stripe/publishable-key", async (_req, res) => {
+    try {
+      const key = await getStripePublishableKey();
+      res.json({ publishableKey: key });
+    } catch (error) {
+      res.status(500).json({ message: "Stripe not configured" });
+    }
+  });
+
+  app.post("/api/organizations/:id/stripe-connect/onboard", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only admins can connect bank accounts" });
+    }
+    const orgId = req.params.id;
+    if (user.organizationId !== orgId && user.role !== "super_admin") {
+      return res.status(403).json({ message: "You can only manage your own organization" });
+    }
+
+    const org = await storage.getOrganization(orgId);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+
+    try {
+      const stripe = await getUncachableStripeClient();
+
+      let accountId = org.stripeConnectAccountId;
+
+      if (!accountId) {
+        const account = await stripe.accounts.create({
+          type: 'express',
+          metadata: { organizationId: orgId, organizationName: org.name },
+          business_profile: {
+            name: org.name,
+          },
+        });
+        accountId = account.id;
+        await storage.updateOrganization(orgId, { stripeConnectAccountId: accountId });
+      }
+
+      const accountLink = await stripe.accountLinks.create({
+        account: accountId,
+        refresh_url: `${req.protocol}://${req.get('host')}/giving?stripe_connect=refresh`,
+        return_url: `${req.protocol}://${req.get('host')}/giving?stripe_connect=complete`,
+        type: 'account_onboarding',
+      });
+
+      res.json({ url: accountLink.url });
+    } catch (error: any) {
+      console.error('Stripe Connect onboard error:', error);
+      res.status(500).json({ message: "Failed to start Stripe Connect onboarding" });
+    }
+  });
+
+  app.get("/api/organizations/:id/stripe-connect/status", requireAuth, async (req, res) => {
+    const orgId = req.params.id;
+    const org = await storage.getOrganization(orgId);
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+
+    if (!org.stripeConnectAccountId) {
+      return res.json({ connected: false, chargesEnabled: false, payoutsEnabled: false });
+    }
+
+    try {
+      const stripe = await getUncachableStripeClient();
+      const account = await stripe.accounts.retrieve(org.stripeConnectAccountId);
+
+      res.json({
+        connected: true,
+        chargesEnabled: account.charges_enabled,
+        payoutsEnabled: account.payouts_enabled,
+        accountId: account.id,
+      });
+    } catch (error: any) {
+      console.error('Stripe Connect status error:', error);
+      res.json({ connected: false, chargesEnabled: false, payoutsEnabled: false });
+    }
+  });
+
+  app.post("/api/organizations/:id/stripe-connect/dashboard", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only admins can access the Stripe dashboard" });
+    }
+
+    const orgId = req.params.id;
+    const org = await storage.getOrganization(orgId);
+    if (!org?.stripeConnectAccountId) {
+      return res.status(400).json({ message: "No Stripe account connected" });
+    }
+
+    try {
+      const stripe = await getUncachableStripeClient();
+      const loginLink = await stripe.accounts.createLoginLink(org.stripeConnectAccountId);
+      res.json({ url: loginLink.url });
+    } catch (error: any) {
+      console.error('Stripe dashboard link error:', error);
+      res.status(500).json({ message: "Failed to create dashboard link" });
+    }
   });
 
   const requireSuperAdmin = (req: any, res: any, next: any) => {
