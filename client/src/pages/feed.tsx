@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Heart, MessageCircle, Send, Image as ImageIcon, Smile, X, Trash2, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTierAccess } from "@/hooks/use-tier";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, apiUpload, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Post, User } from "@shared/schema";
 import { formatDistanceToNow } from "date-fns";
@@ -200,12 +200,7 @@ export default function FeedPage() {
       if (imageFiles.length > 0) {
         const formData = new FormData();
         imageFiles.forEach(f => formData.append("images", f));
-        const response = await fetch("/api/posts/images", {
-          method: "POST",
-          body: formData,
-          credentials: "include",
-        });
-        if (!response.ok) throw new Error("Failed to upload images");
+        const response = await apiUpload("/api/posts/images", formData);
         const result = await response.json();
         uploadedImages = result.urls;
       }

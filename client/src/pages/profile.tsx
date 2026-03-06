@@ -20,7 +20,7 @@ import {
 import { Dialog as UpgradeDialog, DialogContent as UpgradeDialogContent, DialogHeader as UpgradeDialogHeader, DialogTitle as UpgradeDialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, apiUpload, queryClient } from "@/lib/queryClient";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -210,11 +210,7 @@ export default function ProfilePage() {
     mutationFn: async (blob: Blob) => {
       const formData = new FormData();
       formData.append("avatar", blob, "avatar.jpg");
-      const res = await fetch("/api/users/avatar", { method: "POST", body: formData, credentials: "include" });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "Upload failed" }));
-        throw new Error(err.message);
-      }
+      const res = await apiUpload("/api/users/avatar", formData);
       return res.json();
     },
     onSuccess: () => {
@@ -240,11 +236,7 @@ export default function ProfilePage() {
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("resume", file);
-      const res = await fetch("/api/users/resume", { method: "POST", body: formData, credentials: "include" });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: "Upload failed" }));
-        throw new Error(err.message);
-      }
+      const res = await apiUpload("/api/users/resume", formData);
       return res.json();
     },
     onSuccess: () => {

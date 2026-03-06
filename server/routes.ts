@@ -10,6 +10,7 @@ import { seedDatabase } from "./seed";
 import { z } from "zod";
 import { sendDonationReceiptEmail } from "./email";
 import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
+import { csrfProtection, csrfTokenEndpoint } from "./csrf";
 import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, validateBody } from "./validation";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
@@ -109,6 +110,9 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   app.use("/api", apiRateLimiter);
+
+  app.get("/api/csrf-token", csrfTokenEndpoint);
+  app.use("/api", csrfProtection);
 
   setupAuth(app);
   await seedDatabase();

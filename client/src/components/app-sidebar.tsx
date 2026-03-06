@@ -23,7 +23,7 @@ import { useAuth, useLogout } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
 import { useTierAccess } from "@/hooks/use-tier";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest, apiUpload, queryClient } from "@/lib/queryClient";
 import type { Organization } from "@shared/schema";
 
 const baseNavItems = [
@@ -82,8 +82,7 @@ export function AppSidebar() {
     mutationFn: async (file: File) => {
       const formData = new FormData();
       formData.append("logo", file);
-      const res = await fetch(`/api/organizations/${user!.organizationId}/logo`, { method: "POST", body: formData, credentials: "include" });
-      if (!res.ok) throw new Error("Upload failed");
+      const res = await apiUpload(`/api/organizations/${user!.organizationId}/logo`, formData);
       return res.json();
     },
     onSuccess: () => {

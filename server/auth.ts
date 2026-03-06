@@ -40,19 +40,32 @@ export { hashPassword, comparePasswords };
 
 export function setupAuth(app: Express) {
   const PgStore = connectPg(session);
+  const isProduction = process.env.NODE_ENV === "production";
+
+  if (isProduction) {
+    app.set("trust proxy", 1);
+  }
+
+  if (!process.env.SESSION_SECRET) {
+    if (isProduction) {
+      throw new Error("SESSION_SECRET environment variable is required in production. Set it to a strong random string (64+ characters).");
+    }
+    console.warn("WARNING: SESSION_SECRET not set. Using random fallback for development (sessions will not persist across restarts).");
+  }
 
   const sessionSettings: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET || "legacy-connect-secret-key",
+    secret: process.env.SESSION_SECRET || randomBytes(32).toString("hex"),
     resave: false,
     saveUninitialized: false,
+    rolling: true,
     store: new PgStore({
       pool,
       createTableIfMissing: true,
     }),
     cookie: {
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+      maxAge: 2 * 60 * 60 * 1000,
       httpOnly: true,
-      secure: false,
+      secure: isProduction,
       sameSite: "lax",
     },
   };

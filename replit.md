@@ -8,6 +8,7 @@ A white-label, multi-tenant networking platform for collegiate organizations. Pr
 - **Backend**: Express.js + TypeScript
 - **Database**: PostgreSQL with Drizzle ORM
 - **Auth**: Passport.js with local strategy, session-based with connect-pg-simple
+- **Session Security**: httpOnly + secure (production) cookies, 2-hour idle timeout with rolling refresh, double-submit CSRF protection, strong SESSION_SECRET required
 
 ## Project Structure
 
@@ -46,6 +47,7 @@ server/
   email.ts             - Email service (welcome, password reset, donation receipt)
   rate-limit.ts        - Rate limiting middleware (auth, API, upload limits)
   validation.ts        - Zod validation schemas for all API endpoints
+  csrf.ts              - CSRF protection middleware (double-submit cookie pattern)
 shared/
   schema.ts            - Drizzle schema definitions
 ```
@@ -101,7 +103,7 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 ## Key Features
 
 1. **Multi-tenant**: Organizations with custom branding; admin can update chapter name and upload logo via sidebar header (Professional+ tier)
-2. **Auth**: Session-based login/register with password reset flow (forgot-password → email → reset-password)
+2. **Auth**: Session-based login/register with password reset flow (forgot-password → email → reset-password); hardened session security (httpOnly/secure cookies, 2-hour idle timeout with rolling refresh, CSRF double-submit cookie pattern, trust proxy in production)
 12. **Transactional Emails** (Resend): Welcome email on registration, password reset emails, donation receipt emails (tax-deductible notice)
 13. **Rate Limiting**: IP-based and user-based rate limiting on all API endpoints; stricter limits on auth endpoints (10 login/15min, 5 register/hr, 5 password-reset/15min); general API limit (100 req/min per user); upload limit (20/15min per user); returns 429 with Retry-After header
 3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; org admins can bulk-delete all posts (clean slate)
