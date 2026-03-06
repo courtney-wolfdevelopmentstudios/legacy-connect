@@ -141,6 +141,7 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
     - Safety: cannot delete own account, cannot remove/demote the last super admin
 16. **Organization Settings Page**: Admin-only `/org-settings` page for managing org details
     - Edit org name and description
+    - Address field with MapPin icon (shown in super admin analytics org breakdown)
     - Branding: primary/secondary color pickers with preview (Professional+ tier only, server-enforced)
     - Logo upload (Professional+ tier, server-enforced via requireTier middleware)
     - Invite link management: view, copy, and regenerate invite links

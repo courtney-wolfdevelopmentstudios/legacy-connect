@@ -53,6 +53,7 @@ interface Analytics {
     id: string;
     name: string;
     slug: string;
+    address: string | null;
     tier: string;
     isActive: boolean;
     logo: string | null;
@@ -583,6 +584,12 @@ export default function AdminPage() {
                           {getTierLabel(org.tier)}
                         </Badge>
                       </div>
+                      {org.address && (
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-0.5">
+                          <MapPin className="w-3 h-3" />
+                          <span data-testid={`text-org-address-${org.id}`}>{org.address}</span>
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground mt-1">
                         <span>{org.memberCount} members</span>
                         <span>{org.alumniCount} alumni</span>

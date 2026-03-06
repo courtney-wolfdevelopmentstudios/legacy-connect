@@ -809,6 +809,7 @@ export async function registerRoutes(
         id: org.id,
         name: org.name,
         slug: org.slug,
+        address: org.address,
         tier: org.tier,
         isActive: org.isActive,
         logo: org.logo,

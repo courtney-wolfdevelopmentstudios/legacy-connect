@@ -15,7 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import {
   Settings, Upload, Building2, Palette, Users, Copy, Check, Link2,
-  RefreshCw, Crown, Sparkles, Lock
+  RefreshCw, Crown, Sparkles, Lock, MapPin
 } from "lucide-react";
 import type { Organization } from "@shared/schema";
 
@@ -28,6 +28,7 @@ export default function OrgSettingsPage() {
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [address, setAddress] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#3B82F6");
   const [secondaryColor, setSecondaryColor] = useState("#1E40AF");
 
@@ -40,6 +41,7 @@ export default function OrgSettingsPage() {
     if (organization) {
       setName(organization.name);
       setDescription(organization.description || "");
+      setAddress(organization.address || "");
       setPrimaryColor(organization.primaryColor || "#3B82F6");
       setSecondaryColor(organization.secondaryColor || "#1E40AF");
     }
@@ -92,6 +94,7 @@ export default function OrgSettingsPage() {
     const updates: Record<string, string | null> = {};
     if (name !== organization?.name) updates.name = name;
     if (description !== (organization?.description || "")) updates.description = description || null;
+    if (address !== (organization?.address || "")) updates.address = address || null;
     if (canBrand) {
       if (primaryColor !== organization?.primaryColor) updates.primaryColor = primaryColor;
       if (secondaryColor !== organization?.secondaryColor) updates.secondaryColor = secondaryColor;
@@ -208,6 +211,19 @@ export default function OrgSettingsPage() {
                   placeholder="Describe your organization..."
                   rows={3}
                   data-testid="input-org-description"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="org-address" className="flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5" />
+                  Address
+                </Label>
+                <Input
+                  id="org-address"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="123 Main St, City, State 12345"
+                  data-testid="input-org-address"
                 />
               </div>
             </div>
@@ -352,6 +368,7 @@ export default function OrgSettingsPage() {
             if (organization) {
               setName(organization.name);
               setDescription(organization.description || "");
+              setAddress(organization.address || "");
               setPrimaryColor(organization.primaryColor || "#3B82F6");
               setSecondaryColor(organization.secondaryColor || "#1E40AF");
             }
