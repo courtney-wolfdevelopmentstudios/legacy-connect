@@ -25,7 +25,8 @@ client/src/
   pages/
     landing.tsx        - Public landing page with features & pricing tiers
     login.tsx          - Login form
-    register.tsx       - Registration form
+    register.tsx       - Registration form (invite code gating, pending approval state)
+    join-requests.tsx  - Org admin join request management + invite links
     forgot-password.tsx - Forgot password form (email input)
     reset-password.tsx  - Reset password form (new password with token)
     feed.tsx           - Threads/social feed with posts, likes, comments
@@ -54,7 +55,7 @@ shared/
 
 ## Database Schema
 
-- **organizations** - Multi-tenant org records with branding, tier, and parentOrganizationId for enterprise rollups
+- **organizations** - Multi-tenant org records with branding, tier, parentOrganizationId for enterprise rollups, inviteCode for join links
 - **users** - User accounts with profiles, experience, socials, resetToken/resetTokenExpiry for password resets
 - **posts** - Feed posts with topics, likes
 - **comments** - Post comments
@@ -62,6 +63,7 @@ shared/
 - **messages** - Direct messages between users
 - **donations** - Giving/donation records
 - **userOrganizations** - Join table for enterprise multi-chapter memberships (userId, organizationId, role)
+- **joinRequests** - Membership requests: userId, organizationId, status (pending/approved/rejected), requestedAt, reviewedAt, reviewedBy
 
 ## Access Levels (Role System)
 
@@ -120,6 +122,16 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
     - Access control: sidebar link + `/admin` route only visible to `super_admin` role; API routes protected by `requireSuperAdmin` middleware; admin query cache cleared on logout
     - Safety: cannot delete own account, cannot remove/demote the last super admin
 11. **Enterprise Dashboard**: Rollup analytics across all child chapters with aggregate stats
+14. **Organization Gating**: Invite-based membership system
+    - Organizations have unique invite codes; share via `/register?invite=CODE`
+    - Registration with invite code creates a pending join request (user is NOT added to org until approved)
+    - Without invite code: registration creates account without org; message directs users to ask admin for invite link
+    - Admins approve/reject join requests; on approval, user is added to the org
+    - Email notifications: admins notified of new requests; users notified of approval/rejection
+    - Super admin: "Requests" tab in admin dashboard shows all org invite links + pending requests across all orgs
+    - Org admin: `/join-requests` page for managing own org's requests and invite links
+    - Invite codes can be regenerated (invalidates old link)
+    - Duplicate join request prevention (same user + same org)
 
 ## Demo Credentials
 

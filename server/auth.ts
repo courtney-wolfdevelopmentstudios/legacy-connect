@@ -6,7 +6,7 @@ import { type Express } from "express";
 import { type User as SelectUser } from "@shared/schema";
 import { scrypt, randomBytes, timingSafeEqual, createHash } from "crypto";
 import { promisify } from "util";
-import { sendWelcomeEmail, sendPasswordResetEmail } from "./email";
+import { sendWelcomeEmail, sendPasswordResetEmail, sendJoinRequestNotification } from "./email";
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -102,7 +102,7 @@ export function setupAuth(app: Express) {
     try {
       const validation = validateBody(registerSchema, req.body);
       if (!validation.success) return res.status(400).json({ message: validation.error });
-      const { username, password, email, firstName, lastName, organizationId, status } = validation.data;
+      const { username, password, email, firstName, lastName, inviteCode, status } = validation.data;
 
       const existingUser = await storage.getUserByUsername(username);
       if (existingUser) return res.status(400).json({ message: "Username already exists" });
@@ -111,23 +111,49 @@ export function setupAuth(app: Express) {
 
       const validStatus = status === "alumni" ? "alumni" : "student";
 
+      let targetOrg: any = null;
+      if (inviteCode) {
+        targetOrg = await storage.getOrganizationByInviteCode(inviteCode);
+        if (!targetOrg) return res.status(400).json({ message: "Invalid invite code" });
+      }
+
       const user = await storage.createUser({
         username,
         password: await hashPassword(password),
         email,
         firstName,
         lastName,
-        organizationId: organizationId || null,
+        organizationId: null,
         role: "contributor",
         status: validStatus,
         isMentorAvailable: false,
       });
 
+      let pendingRequest = false;
+      if (targetOrg) {
+        const existing = await storage.getJoinRequestByUserAndOrg(user.id, targetOrg.id);
+        if (existing) {
+          return res.status(400).json({ message: "You have already requested to join this organization" });
+        }
+        await storage.createJoinRequest({
+          userId: user.id,
+          organizationId: targetOrg.id,
+          status: "pending",
+        });
+        pendingRequest = true;
+
+        const orgMembers = await storage.getUsersByOrganization(targetOrg.id);
+        const admins = orgMembers.filter(m => m.role === "admin" || m.role === "super_admin");
+        for (const admin of admins) {
+          sendJoinRequestNotification(admin, user, targetOrg).catch(() => {});
+        }
+      }
+
       req.login(user, (err) => {
         if (err) return next(err);
         const { password: _, ...safeUser } = user;
         sendWelcomeEmail(user).catch(() => {});
-        return res.status(201).json(safeUser);
+        return res.status(201).json({ ...safeUser, pendingRequest, pendingOrgName: targetOrg?.name || null });
       });
     } catch (err) {
       next(err);

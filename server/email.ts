@@ -1,6 +1,8 @@
 import { getUncachableResendClient } from "./resend";
 import type { User, Donation, Organization } from "@shared/schema";
 
+type SafeUser = Omit<User, "password">;
+
 const APP_NAME = "Legacy Connect";
 
 function getBaseUrl(): string {
@@ -174,5 +176,95 @@ export async function sendDonationReceiptEmail(
     console.log(`Donation receipt email sent to ${user.email}`);
   } catch (error) {
     console.error("Failed to send donation receipt email:", error);
+  }
+}
+
+export async function sendJoinRequestNotification(
+  admin: User | SafeUser,
+  requestUser: User | SafeUser,
+  organization: Organization
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableResendClient();
+    await client.emails.send({
+      from: fromEmail || `${APP_NAME} <noreply@resend.dev>`,
+      to: admin.email,
+      subject: `New Join Request - ${requestUser.firstName} ${requestUser.lastName} wants to join ${organization.name}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <div style="text-align: center; margin-bottom: 32px;">
+            <div style="display: inline-block; width: 48px; height: 48px; background-color: #3B82F6; border-radius: 8px; line-height: 48px; color: white; font-weight: bold; font-size: 18px;">LC</div>
+            <h1 style="margin: 16px 0 0; font-size: 24px; color: #111827;">New Join Request</h1>
+          </div>
+          <div style="background-color: #f9fafb; border-radius: 12px; padding: 32px; margin-bottom: 24px;">
+            <p style="margin: 0 0 16px; font-size: 16px; color: #374151;">Hi ${admin.firstName},</p>
+            <p style="margin: 0 0 16px; font-size: 16px; color: #374151;">
+              <strong>${requestUser.firstName} ${requestUser.lastName}</strong> (${requestUser.email}) has requested to join <strong>${organization.name}</strong>.
+            </p>
+            <p style="margin: 0 0 24px; font-size: 16px; color: #374151;">
+              Please review their request in your admin dashboard.
+            </p>
+            <div style="text-align: center;">
+              <a href="${getBaseUrl()}/admin" style="display: inline-block; background-color: #3B82F6; color: white; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px;">
+                Review Request
+              </a>
+            </div>
+          </div>
+          <p style="margin: 0; font-size: 14px; color: #9ca3af; text-align: center;">
+            &copy; ${new Date().getFullYear()} ${APP_NAME}. All rights reserved.
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Join request notification sent to admin ${admin.email}`);
+  } catch (error) {
+    console.error("Failed to send join request notification:", error);
+  }
+}
+
+export async function sendJoinRequestDecision(
+  user: User | SafeUser,
+  organization: Organization,
+  decision: "approved" | "rejected"
+): Promise<void> {
+  try {
+    const { client, fromEmail } = await getUncachableResendClient();
+    const isApproved = decision === "approved";
+    await client.emails.send({
+      from: fromEmail || `${APP_NAME} <noreply@resend.dev>`,
+      to: user.email,
+      subject: `Your request to join ${organization.name} has been ${decision}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <div style="text-align: center; margin-bottom: 32px;">
+            <div style="display: inline-block; width: 48px; height: 48px; background-color: ${isApproved ? "#10B981" : "#EF4444"}; border-radius: 8px; line-height: 48px; color: white; font-weight: bold; font-size: 18px;">LC</div>
+            <h1 style="margin: 16px 0 0; font-size: 24px; color: #111827;">Request ${isApproved ? "Approved" : "Declined"}</h1>
+          </div>
+          <div style="background-color: #f9fafb; border-radius: 12px; padding: 32px; margin-bottom: 24px;">
+            <p style="margin: 0 0 16px; font-size: 16px; color: #374151;">Hi ${user.firstName},</p>
+            ${isApproved ? `
+              <p style="margin: 0 0 16px; font-size: 16px; color: #374151;">
+                Great news! Your request to join <strong>${organization.name}</strong> has been approved. You now have full access to the organization's community.
+              </p>
+              <div style="text-align: center; margin-top: 24px;">
+                <a href="${getBaseUrl()}/feed" style="display: inline-block; background-color: #10B981; color: white; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px;">
+                  Go to Your Community
+                </a>
+              </div>
+            ` : `
+              <p style="margin: 0 0 16px; font-size: 16px; color: #374151;">
+                We're sorry, but your request to join <strong>${organization.name}</strong> was not approved at this time. If you believe this is an error, please contact the organization's administrators.
+              </p>
+            `}
+          </div>
+          <p style="margin: 0; font-size: 14px; color: #9ca3af; text-align: center;">
+            &copy; ${new Date().getFullYear()} ${APP_NAME}. All rights reserved.
+          </p>
+        </div>
+      `,
+    });
+    console.log(`Join request ${decision} email sent to ${user.email}`);
+  } catch (error) {
+    console.error(`Failed to send join request ${decision} email:`, error);
   }
 }

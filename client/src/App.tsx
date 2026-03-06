@@ -24,6 +24,7 @@ import GivingPage from "@/pages/giving";
 import ProfilePage from "@/pages/profile";
 import AdminPage from "@/pages/admin";
 import EnterprisePage from "@/pages/enterprise";
+import JoinRequestsPage from "@/pages/join-requests";
 
 function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
@@ -56,6 +57,9 @@ function AuthenticatedLayout() {
               </Route>
               <Route path="/admin">
                 {user?.role === "super_admin" ? <AdminPage /> : <Redirect to="/feed" />}
+              </Route>
+              <Route path="/join-requests">
+                {user?.role === "admin" || user?.role === "super_admin" ? <JoinRequestsPage /> : <Redirect to="/feed" />}
               </Route>
               <Route path="/enterprise" component={EnterprisePage} />
               <Route path="/profile/:id" component={ProfilePage} />

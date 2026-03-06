@@ -11,7 +11,9 @@ import { z } from "zod";
 import { sendDonationReceiptEmail } from "./email";
 import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
 import { csrfProtection, csrfTokenEndpoint } from "./csrf";
-import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, validateBody } from "./validation";
+import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, validateBody } from "./validation";
+import { randomBytes } from "crypto";
+import { sendJoinRequestNotification, sendJoinRequestDecision } from "./email";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
@@ -210,6 +212,81 @@ export async function registerRoutes(
     }
     const logoUrl = `/uploads/logos/${req.file.filename}`;
     const updated = await storage.updateOrganization(req.params.id, { logo: logoUrl });
+    res.json(updated);
+  });
+
+  app.get("/api/organizations/invite/:inviteCode", async (req, res) => {
+    const org = await storage.getOrganizationByInviteCode(req.params.inviteCode);
+    if (!org) return res.status(404).json({ message: "Invalid invite link" });
+    res.json({ id: org.id, name: org.name, description: org.description, logo: org.logo });
+  });
+
+  app.post("/api/organizations/:id/regenerate-invite", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only admins can regenerate invite links" });
+    }
+    if (user.organizationId !== req.params.id && user.role !== "super_admin") {
+      return res.status(403).json({ message: "You can only manage your own organization" });
+    }
+    const newCode = randomBytes(8).toString("hex");
+    const org = await storage.updateOrganization(req.params.id, { inviteCode: newCode });
+    if (!org) return res.status(404).json({ message: "Organization not found" });
+    res.json({ inviteCode: org.inviteCode });
+  });
+
+  app.get("/api/organizations/:id/requests", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only admins can view join requests" });
+    }
+    if (user.organizationId !== req.params.id && user.role !== "super_admin") {
+      return res.status(403).json({ message: "You can only view requests for your own organization" });
+    }
+    const requests = await storage.getJoinRequestsByOrganization(req.params.id);
+    const enriched = await Promise.all(requests.map(async (r) => {
+      const requestUser = await storage.getUser(r.userId);
+      return {
+        ...r,
+        user: requestUser ? { id: requestUser.id, firstName: requestUser.firstName, lastName: requestUser.lastName, email: requestUser.email, username: requestUser.username, avatar: requestUser.avatar, status: requestUser.status } : null,
+      };
+    }));
+    res.json(enriched);
+  });
+
+  app.patch("/api/organizations/requests/:id", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.role !== "admin" && user.role !== "super_admin") {
+      return res.status(403).json({ message: "Only admins can review join requests" });
+    }
+    const validation = validateBody(joinRequestActionSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { action } = validation.data;
+
+    const request = await storage.getJoinRequest(req.params.id);
+    if (!request) return res.status(404).json({ message: "Join request not found" });
+    if (request.status !== "pending") return res.status(400).json({ message: "This request has already been reviewed" });
+
+    if (user.organizationId !== request.organizationId && user.role !== "super_admin") {
+      return res.status(403).json({ message: "You can only review requests for your own organization" });
+    }
+
+    const updated = await storage.updateJoinRequest(request.id, {
+      status: action,
+      reviewedAt: new Date(),
+      reviewedBy: user.id,
+    });
+
+    if (action === "approved") {
+      await storage.updateUser(request.userId, { organizationId: request.organizationId });
+    }
+
+    const requestUser = await storage.getUser(request.userId);
+    const org = await storage.getOrganization(request.organizationId);
+    if (requestUser && org) {
+      sendJoinRequestDecision(requestUser, org, action).catch(() => {});
+    }
+
     res.json(updated);
   });
 

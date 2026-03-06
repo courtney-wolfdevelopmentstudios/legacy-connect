@@ -15,7 +15,7 @@ import {
   Users, Building2, BarChart3, DollarSign, Newspaper,
   Calendar, TrendingUp, Search, Trash2, Shield,
   GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles,
-  Plus, X as XIcon, Link2
+  Plus, X as XIcon, Link2, Check, XCircle, Copy, RefreshCw, Clock, UserPlus
 } from "lucide-react";
 import type { Organization, User, UserOrganization } from "@shared/schema";
 
@@ -225,6 +225,63 @@ export default function AdminPage() {
     },
   });
 
+  const [requestsOrgFilter, setRequestsOrgFilter] = useState<string>("all");
+
+  const { data: joinRequestsByOrg } = useQuery<any[]>({
+    queryKey: ["/api/organizations", requestsOrgFilter === "all" ? user?.organizationId : requestsOrgFilter, "requests"],
+    enabled: isSuperAdmin && !!(requestsOrgFilter === "all" ? user?.organizationId : requestsOrgFilter),
+  });
+
+  const allOrgRequests = useQuery<Record<string, any[]>>({
+    queryKey: ["/api/admin/all-join-requests"],
+    queryFn: async () => {
+      if (!allOrgs) return {};
+      const results: Record<string, any[]> = {};
+      for (const org of allOrgs) {
+        try {
+          const res = await fetch(`/api/organizations/${org.id}/requests`, { credentials: "include" });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.length > 0) results[org.id] = data;
+          }
+        } catch {}
+      }
+      return results;
+    },
+    enabled: isSuperAdmin && !!allOrgs,
+  });
+
+  const allJoinRequests = allOrgRequests.data
+    ? Object.entries(allOrgRequests.data).flatMap(([orgId, requests]) =>
+        requests.map((r: any) => ({ ...r, orgName: allOrgs?.find(o => o.id === orgId)?.name || "Unknown" }))
+      )
+    : [];
+
+  const filteredJoinRequests = requestsOrgFilter === "all"
+    ? allJoinRequests
+    : allJoinRequests.filter(r => r.organizationId === requestsOrgFilter);
+
+  const reviewRequest = useMutation({
+    mutationFn: ({ id, action }: { id: string; action: "approved" | "rejected" }) =>
+      apiRequest("PATCH", `/api/organizations/requests/${id}`, { action }),
+    onSuccess: () => {
+      allOrgRequests.refetch();
+      invalidateUserCaches();
+      toast({ title: "Request reviewed successfully" });
+    },
+    onError: () => toast({ title: "Failed to review request", variant: "destructive" }),
+  });
+
+  const regenerateInvite = useMutation({
+    mutationFn: (orgId: string) => apiRequest("POST", `/api/organizations/${orgId}/regenerate-invite`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/organizations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
+      toast({ title: "Invite link regenerated" });
+    },
+    onError: () => toast({ title: "Failed to regenerate invite link", variant: "destructive" }),
+  });
+
   const filteredUsers = (allUsers || []).filter((u) => {
     const matchesSearch =
       !searchQuery ||
@@ -269,10 +326,11 @@ export default function AdminPage() {
       </div>
 
       <Tabs defaultValue="analytics" data-testid="admin-tabs">
-        <TabsList className="grid w-full grid-cols-3 max-w-md">
+        <TabsList className="grid w-full grid-cols-4 max-w-lg">
           <TabsTrigger value="analytics" data-testid="tab-analytics">Analytics</TabsTrigger>
           <TabsTrigger value="users" data-testid="tab-users">Users</TabsTrigger>
           <TabsTrigger value="organizations" data-testid="tab-organizations">Organizations</TabsTrigger>
+          <TabsTrigger value="requests" data-testid="tab-requests">Requests</TabsTrigger>
         </TabsList>
 
         <TabsContent value="analytics" className="space-y-6 mt-6">
@@ -587,6 +645,166 @@ export default function AdminPage() {
                 </CardContent>
               </Card>
             )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="requests" className="space-y-6 mt-6">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <UserPlus className="w-5 h-5" />
+                Join Requests
+              </h2>
+              <Select value={requestsOrgFilter} onValueChange={setRequestsOrgFilter}>
+                <SelectTrigger className="w-[200px]" data-testid="select-requests-org-filter">
+                  <SelectValue placeholder="Filter by org" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Organizations</SelectItem>
+                  {(allOrgs || []).map((org) => (
+                    <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {filteredJoinRequests.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <UserPlus className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                  <p className="text-muted-foreground" data-testid="text-no-requests">No join requests found</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {filteredJoinRequests.map((request: any) => (
+                  <Card key={request.id} data-testid={`request-card-${request.id}`}>
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Avatar className="h-10 w-10">
+                            {request.user?.avatar && <AvatarImage src={request.user.avatar} />}
+                            <AvatarFallback>
+                              {request.user?.firstName?.[0]}{request.user?.lastName?.[0]}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <p className="font-medium" data-testid={`text-request-name-${request.id}`}>
+                              {request.user?.firstName} {request.user?.lastName}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {request.user?.email} &middot; @{request.user?.username}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <Badge variant="outline" className="text-xs">
+                                <Building2 className="w-3 h-3 mr-1" />
+                                {request.orgName}
+                              </Badge>
+                              <Badge variant={request.user?.status === "alumni" ? "default" : "secondary"} className="text-xs">
+                                {request.user?.status === "alumni" ? "Alumni" : "Student"}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">
+                                {new Date(request.requestedAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {request.status === "pending" ? (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-green-600 border-green-200 hover:bg-green-50 dark:hover:bg-green-950"
+                                onClick={() => reviewRequest.mutate({ id: request.id, action: "approved" })}
+                                disabled={reviewRequest.isPending}
+                                data-testid={`button-approve-${request.id}`}
+                              >
+                                <Check className="w-4 h-4 mr-1" />
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950"
+                                onClick={() => reviewRequest.mutate({ id: request.id, action: "rejected" })}
+                                disabled={reviewRequest.isPending}
+                                data-testid={`button-reject-${request.id}`}
+                              >
+                                <XCircle className="w-4 h-4 mr-1" />
+                                Reject
+                              </Button>
+                            </>
+                          ) : (
+                            <Badge variant={request.status === "approved" ? "default" : "destructive"} data-testid={`badge-status-${request.id}`}>
+                              {request.status === "approved" ? "Approved" : "Rejected"}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4 mt-8">
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <Link2 className="w-5 h-5" />
+              Organization Invite Links
+            </h2>
+            <div className="space-y-3">
+              {(allOrgs || []).map((org) => (
+                <Card key={org.id} data-testid={`invite-card-${org.id}`}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        {org.logo ? (
+                          <img src={org.logo} alt={org.name} className="w-8 h-8 rounded-md object-cover" />
+                        ) : (
+                          <div className="w-8 h-8 rounded-md bg-primary/20 flex items-center justify-center">
+                            <Building2 className="w-4 h-4 text-primary" />
+                          </div>
+                        )}
+                        <div>
+                          <p className="font-medium">{org.name}</p>
+                          <p className="text-xs text-muted-foreground font-mono">
+                            {org.inviteCode ? `${window.location.origin}/register?invite=${org.inviteCode}` : "No invite code generated"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {org.inviteCode && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              navigator.clipboard.writeText(`${window.location.origin}/register?invite=${org.inviteCode}`);
+                              toast({ title: "Invite link copied!" });
+                            }}
+                            data-testid={`button-copy-invite-${org.id}`}
+                          >
+                            <Copy className="w-4 h-4 mr-1" />
+                            Copy
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => regenerateInvite.mutate(org.id)}
+                          disabled={regenerateInvite.isPending}
+                          data-testid={`button-regenerate-invite-${org.id}`}
+                        >
+                          <RefreshCw className="w-4 h-4 mr-1" />
+                          {org.inviteCode ? "Regenerate" : "Generate"}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           </div>
         </TabsContent>
       </Tabs>

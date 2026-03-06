@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { eq, and, or, desc, asc } from "drizzle-orm";
 import {
-  users, organizations, posts, comments, events, messages, donations, userOrganizations,
+  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type Post, type InsertPost,
@@ -10,6 +10,7 @@ import {
   type Message, type InsertMessage,
   type Donation, type InsertDonation,
   type UserOrganization, type InsertUserOrganization,
+  type JoinRequest, type InsertJoinRequest,
 } from "@shared/schema";
 import { sql } from "drizzle-orm";
 
@@ -63,6 +64,13 @@ export interface IStorage {
   getUserOrganizations(userId: string): Promise<UserOrganization[]>;
   addUserToOrganization(data: InsertUserOrganization): Promise<UserOrganization>;
   removeUserFromOrganization(userId: string, orgId: string): Promise<void>;
+
+  getOrganizationByInviteCode(inviteCode: string): Promise<Organization | undefined>;
+  createJoinRequest(data: InsertJoinRequest): Promise<JoinRequest>;
+  getJoinRequestsByOrganization(orgId: string): Promise<JoinRequest[]>;
+  getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined>;
+  getJoinRequest(id: string): Promise<JoinRequest | undefined>;
+  updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -263,6 +271,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteUser(id: string): Promise<void> {
+    await db.delete(joinRequests).where(eq(joinRequests.userId, id));
     await db.delete(userOrganizations).where(eq(userOrganizations.userId, id));
     await db.delete(comments).where(eq(comments.authorId, id));
     await db.delete(messages).where(or(eq(messages.senderId, id), eq(messages.receiverId, id)));
@@ -321,6 +330,37 @@ export class DatabaseStorage implements IStorage {
       .update(users)
       .set({ resetToken: null, resetTokenExpiry: null })
       .where(eq(users.id, userId));
+  }
+
+  async getOrganizationByInviteCode(inviteCode: string): Promise<Organization | undefined> {
+    const [org] = await db.select().from(organizations).where(eq(organizations.inviteCode, inviteCode));
+    return org;
+  }
+
+  async createJoinRequest(data: InsertJoinRequest): Promise<JoinRequest> {
+    const [result] = await db.insert(joinRequests).values(data).returning();
+    return result;
+  }
+
+  async getJoinRequestsByOrganization(orgId: string): Promise<JoinRequest[]> {
+    return db.select().from(joinRequests).where(eq(joinRequests.organizationId, orgId)).orderBy(desc(joinRequests.requestedAt));
+  }
+
+  async getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined> {
+    const [result] = await db.select().from(joinRequests).where(
+      and(eq(joinRequests.userId, userId), eq(joinRequests.organizationId, orgId))
+    );
+    return result;
+  }
+
+  async getJoinRequest(id: string): Promise<JoinRequest | undefined> {
+    const [result] = await db.select().from(joinRequests).where(eq(joinRequests.id, id));
+    return result;
+  }
+
+  async updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined> {
+    const [result] = await db.update(joinRequests).set(data).where(eq(joinRequests.id, id)).returning();
+    return result;
   }
 }
 

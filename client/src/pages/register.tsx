@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,9 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useRegister } from "@/hooks/use-auth";
-import { useQuery } from "@tanstack/react-query";
-import type { Organization } from "@shared/schema";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { useLocation } from "wouter";
+import { useState } from "react";
+import { Building2, CheckCircle2, Clock, AlertCircle } from "lucide-react";
 
 const registerSchema = z.object({
   firstName: z.string().min(2, "First name is required"),
@@ -17,27 +20,81 @@ const registerSchema = z.object({
   email: z.string().email("Valid email is required"),
   username: z.string().min(3, "Username must be at least 3 characters"),
   password: z.string().min(8, "Password must be at least 8 characters"),
-  organizationId: z.string().optional(),
   status: z.enum(["student", "alumni"]),
 });
 
 type RegisterData = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
-  const register = useRegister();
-  const { data: organizations } = useQuery<Organization[]>({ queryKey: ["/api/organizations"] });
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const searchString = useSearch();
+  const params = new URLSearchParams(searchString);
+  const inviteCode = params.get("invite") || "";
+  const [registrationComplete, setRegistrationComplete] = useState(false);
+  const [pendingOrgName, setPendingOrgName] = useState<string | null>(null);
+
+  const { data: inviteOrg, isLoading: inviteLoading, error: inviteError } = useQuery<{ id: string; name: string; description: string | null; logo: string | null }>({
+    queryKey: ["/api/organizations/invite", inviteCode],
+    enabled: !!inviteCode,
+  });
+
+  const registerMutation = useMutation({
+    mutationFn: async (data: RegisterData & { inviteCode?: string }) => {
+      const res = await apiRequest("POST", "/api/auth/register", data);
+      return res.json();
+    },
+    onSuccess: (result) => {
+      if (result.pendingRequest) {
+        setPendingOrgName(result.pendingOrgName);
+        setRegistrationComplete(true);
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+        setLocation("/feed");
+      }
+    },
+    onError: (error: Error) => {
+      toast({ title: "Registration failed", description: error.message, variant: "destructive" });
+    },
+  });
 
   const form = useForm<RegisterData>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", username: "", password: "", organizationId: "", status: "student" },
+    defaultValues: { firstName: "", lastName: "", email: "", username: "", password: "", status: "student" },
   });
 
   const onSubmit = (data: RegisterData) => {
-    register.mutate({
+    registerMutation.mutate({
       ...data,
-      organizationId: data.organizationId || undefined,
+      inviteCode: inviteCode || undefined,
     });
   };
+
+  if (registrationComplete) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="w-full max-w-md">
+          <Card>
+            <CardContent className="pt-8 pb-8 text-center space-y-4">
+              <div className="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center mx-auto">
+                <Clock className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+              </div>
+              <h2 className="text-xl font-semibold" data-testid="text-pending-title">Account Created!</h2>
+              <p className="text-muted-foreground" data-testid="text-pending-message">
+                Your account has been created successfully. Your request to join <strong>{pendingOrgName}</strong> has been submitted and is awaiting admin approval.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                You'll receive an email once your request has been reviewed.
+              </p>
+              <Button onClick={() => { queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] }); setLocation("/feed"); }} variant="outline" className="mt-4" data-testid="button-continue">
+                Continue to App
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
@@ -52,10 +109,58 @@ export default function RegisterPage() {
             </div>
           </Link>
         </div>
+
+        {inviteCode && inviteOrg && (
+          <Card className="mb-4 border-primary/30 bg-primary/5">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                {inviteOrg.logo ? (
+                  <img src={inviteOrg.logo} alt={inviteOrg.name} className="w-10 h-10 rounded-md object-cover" />
+                ) : (
+                  <div className="w-10 h-10 rounded-md bg-primary/20 flex items-center justify-center">
+                    <Building2 className="w-5 h-5 text-primary" />
+                  </div>
+                )}
+                <div>
+                  <p className="text-sm font-medium" data-testid="text-invite-org-name">Joining {inviteOrg.name}</p>
+                  <p className="text-xs text-muted-foreground">Your request will be reviewed by an admin</p>
+                </div>
+                <CheckCircle2 className="w-5 h-5 text-primary ml-auto" />
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {inviteCode && inviteError && (
+          <Card className="mb-4 border-destructive/30 bg-destructive/5">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 text-destructive" />
+                <p className="text-sm text-destructive" data-testid="text-invite-error">Invalid invite link. You can still create an account.</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {!inviteCode && (
+          <Card className="mb-4 border-muted">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <AlertCircle className="w-5 h-5 text-muted-foreground" />
+                <p className="text-sm text-muted-foreground" data-testid="text-no-invite">
+                  No invite link? Ask your organization admin for a link to join their community.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader className="text-center">
             <CardTitle data-testid="text-register-title">Create Account</CardTitle>
-            <CardDescription>Join your organization's community</CardDescription>
+            <CardDescription>
+              {inviteOrg ? `Join ${inviteOrg.name}'s community` : "Join your organization's community"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <Form {...form}>
@@ -127,32 +232,6 @@ export default function RegisterPage() {
                     </FormItem>
                   )}
                 />
-                {organizations && organizations.length > 0 && (
-                  <FormField
-                    control={form.control}
-                    name="organizationId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Organization</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger data-testid="select-organization">
-                              <SelectValue placeholder="Select your organization" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {organizations.map((org) => (
-                              <SelectItem key={org.id} value={org.id}>
-                                {org.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
                 <FormField
                   control={form.control}
                   name="status"
@@ -174,8 +253,8 @@ export default function RegisterPage() {
                     </FormItem>
                   )}
                 />
-                <Button type="submit" className="w-full" disabled={register.isPending} data-testid="button-register">
-                  {register.isPending ? "Creating account..." : "Create Account"}
+                <Button type="submit" className="w-full" disabled={registerMutation.isPending || (!!inviteCode && inviteLoading)} data-testid="button-register">
+                  {registerMutation.isPending ? "Creating account..." : "Create Account"}
                 </Button>
               </form>
             </Form>

@@ -18,6 +18,7 @@ export const organizations = pgTable("organizations", {
   fiscalYearStart: text("fiscal_year_start").default("07-01"),
   fiscalYearEnd: text("fiscal_year_end").default("06-30"),
   parentOrganizationId: varchar("parent_organization_id"),
+  inviteCode: text("invite_code").unique(),
 });
 
 export const users = pgTable("users", {
@@ -120,6 +121,16 @@ export const userOrganizations = pgTable("user_organizations", {
   joinedAt: timestamp("joined_at").notNull().defaultNow(),
 });
 
+export const joinRequests = pgTable("join_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  status: text("status").notNull().default("pending"),
+  requestedAt: timestamp("requested_at").notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewedBy: varchar("reviewed_by").references(() => users.id),
+});
+
 export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export const insertPostSchema = createInsertSchema(posts).omit({ id: true, createdAt: true, likes: true });
@@ -145,3 +156,7 @@ export type Donation = typeof donations.$inferSelect;
 export type InsertDonation = z.infer<typeof insertDonationSchema>;
 export type UserOrganization = typeof userOrganizations.$inferSelect;
 export type InsertUserOrganization = z.infer<typeof insertUserOrganizationSchema>;
+
+export const insertJoinRequestSchema = createInsertSchema(joinRequests).omit({ id: true, requestedAt: true, reviewedAt: true, reviewedBy: true });
+export type JoinRequest = typeof joinRequests.$inferSelect;
+export type InsertJoinRequest = z.infer<typeof insertJoinRequestSchema>;

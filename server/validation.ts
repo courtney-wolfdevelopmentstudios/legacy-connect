@@ -6,7 +6,7 @@ export const registerSchema = z.object({
   email: z.string().email("Invalid email address").max(255),
   firstName: z.string().min(1, "First name is required").max(100).trim(),
   lastName: z.string().min(1, "Last name is required").max(100).trim(),
-  organizationId: z.string().uuid().nullable().optional(),
+  inviteCode: z.string().max(50).optional(),
   status: z.enum(["student", "alumni"]).optional(),
 });
 
@@ -119,6 +119,10 @@ export const adminStatusSchema = z.object({
 
 export const adminTierSchema = z.object({
   tier: z.enum(["basic", "professional", "enterprise"], { message: "Invalid tier" }),
+});
+
+export const joinRequestActionSchema = z.object({
+  action: z.enum(["approved", "rejected"], { message: "Action must be 'approved' or 'rejected'" }),
 });
 
 export const uuidParamSchema = z.string().uuid("Invalid ID format");
