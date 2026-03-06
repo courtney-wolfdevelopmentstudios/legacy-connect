@@ -53,6 +53,8 @@ export const users = pgTable("users", {
     twitter?: string;
     instagram?: string;
   }>(),
+  resetToken: text("reset_token"),
+  resetTokenExpiry: timestamp("reset_token_expiry"),
 });
 
 export const posts = pgTable("posts", {

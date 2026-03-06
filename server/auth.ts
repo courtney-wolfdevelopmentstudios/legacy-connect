@@ -4,8 +4,13 @@ import session from "express-session";
 import { storage } from "./storage";
 import { type Express } from "express";
 import { type User as SelectUser } from "@shared/schema";
-import { scrypt, randomBytes, timingSafeEqual } from "crypto";
+import { scrypt, randomBytes, timingSafeEqual, createHash } from "crypto";
 import { promisify } from "util";
+import { sendWelcomeEmail, sendPasswordResetEmail } from "./email";
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 import connectPg from "connect-pg-simple";
 import { pool } from "./db";
 
@@ -103,6 +108,7 @@ export function setupAuth(app: Express) {
       req.login(user, (err) => {
         if (err) return next(err);
         const { password: _, ...safeUser } = user;
+        sendWelcomeEmail(user).catch(() => {});
         return res.status(201).json(safeUser);
       });
     } catch (err) {
@@ -127,6 +133,56 @@ export function setupAuth(app: Express) {
       if (err) return res.status(500).json({ message: "Logout failed" });
       res.json({ message: "Logged out" });
     });
+  });
+
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ message: "Email is required" });
+
+      const user = await storage.getUserByEmail(email);
+      if (!user) {
+        return res.json({ message: "If an account with that email exists, a reset link has been sent." });
+      }
+
+      const rawToken = randomBytes(32).toString("hex");
+      const hashedToken = hashToken(rawToken);
+      const expiry = new Date(Date.now() + 60 * 60 * 1000);
+      await storage.setResetToken(email, hashedToken, expiry);
+      sendPasswordResetEmail(user, rawToken).catch(() => {});
+
+      return res.json({ message: "If an account with that email exists, a reset link has been sent." });
+    } catch (err: any) {
+      console.error("Forgot password error:", err);
+      return res.status(500).json({ message: "Something went wrong. Please try again." });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      if (!token || !password) {
+        return res.status(400).json({ message: "Token and password are required" });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ message: "Password must be at least 6 characters" });
+      }
+
+      const hashedToken = hashToken(token);
+      const user = await storage.getUserByResetToken(hashedToken);
+      if (!user) {
+        return res.status(400).json({ message: "Invalid or expired reset link. Please request a new one." });
+      }
+
+      const hashedPassword = await hashPassword(password);
+      await storage.updateUser(user.id, { password: hashedPassword });
+      await storage.clearResetToken(user.id);
+
+      return res.json({ message: "Password has been reset successfully. You can now sign in." });
+    } catch (err: any) {
+      console.error("Reset password error:", err);
+      return res.status(500).json({ message: "Something went wrong. Please try again." });
+    }
   });
 
   app.get("/api/auth/user", (req, res) => {

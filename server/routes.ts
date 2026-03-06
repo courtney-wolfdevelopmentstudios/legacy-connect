@@ -8,6 +8,7 @@ import { storage } from "./storage";
 import { setupAuth } from "./auth";
 import { seedDatabase } from "./seed";
 import { z } from "zod";
+import { sendDonationReceiptEmail } from "./email";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
@@ -410,6 +411,12 @@ export async function registerRoutes(
       ...req.body,
       donorId: req.user!.id,
     });
+
+    const org = await storage.getOrganization(donation.organizationId);
+    if (org) {
+      sendDonationReceiptEmail(req.user!, donation, org).catch(() => {});
+    }
+
     res.status(201).json(donation);
   });
 

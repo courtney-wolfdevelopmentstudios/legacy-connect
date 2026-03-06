@@ -55,6 +55,10 @@ export interface IStorage {
   deleteAllPostsByOrganization(orgId: string): Promise<void>;
   deleteAllEventsByOrganization(orgId: string): Promise<void>;
 
+  setResetToken(email: string, token: string, expiry: Date): Promise<User | undefined>;
+  getUserByResetToken(token: string): Promise<User | undefined>;
+  clearResetToken(userId: string): Promise<void>;
+
   getChildOrganizations(parentOrgId: string): Promise<Organization[]>;
   getUserOrganizations(userId: string): Promise<UserOrganization[]>;
   addUserToOrganization(data: InsertUserOrganization): Promise<UserOrganization>;
@@ -288,6 +292,35 @@ export class DatabaseStorage implements IStorage {
     await db.delete(userOrganizations).where(
       and(eq(userOrganizations.userId, userId), eq(userOrganizations.organizationId, orgId))
     );
+  }
+
+  async setResetToken(email: string, token: string, expiry: Date): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set({ resetToken: token, resetTokenExpiry: expiry })
+      .where(eq(users.email, email))
+      .returning();
+    return user;
+  }
+
+  async getUserByResetToken(token: string): Promise<User | undefined> {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(
+        and(
+          eq(users.resetToken, token),
+          sql`${users.resetTokenExpiry} > NOW()`
+        )
+      );
+    return user;
+  }
+
+  async clearResetToken(userId: string): Promise<void> {
+    await db
+      .update(users)
+      .set({ resetToken: null, resetTokenExpiry: null })
+      .where(eq(users.id, userId));
   }
 }
 

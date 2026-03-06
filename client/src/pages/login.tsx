@@ -77,7 +77,12 @@ export default function LoginPage() {
                 </Button>
               </form>
             </Form>
-            <div className="mt-4 text-center text-sm text-muted-foreground">
+            <div className="mt-3 text-center">
+              <Link href="/forgot-password" className="text-sm text-primary font-medium" data-testid="link-forgot-password">
+                Forgot your password?
+              </Link>
+            </div>
+            <div className="mt-3 text-center text-sm text-muted-foreground">
               Don't have an account?{" "}
               <Link href="/register" className="text-primary font-medium" data-testid="link-register">
                 Sign up

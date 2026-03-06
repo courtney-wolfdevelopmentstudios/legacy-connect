@@ -25,6 +25,8 @@ client/src/
     landing.tsx        - Public landing page with features & pricing tiers
     login.tsx          - Login form
     register.tsx       - Registration form
+    forgot-password.tsx - Forgot password form (email input)
+    reset-password.tsx  - Reset password form (new password with token)
     feed.tsx           - Threads/social feed with posts, likes, comments
     members.tsx        - Member directory with search/filter
     events.tsx         - Events with RSVP and creation (Professional+ tier)
@@ -35,11 +37,13 @@ client/src/
     enterprise.tsx     - Enterprise rollup dashboard (Enterprise tier only)
 server/
   index.ts             - Express app setup
-  auth.ts              - Passport auth config
+  auth.ts              - Passport auth config + forgot/reset password endpoints
   db.ts                - Database connection
   routes.ts            - API route handlers with tier gating middleware
   seed.ts              - Database seeding
   storage.ts           - Data access layer
+  resend.ts            - Resend email client (Replit integration)
+  email.ts             - Email service (welcome, password reset, donation receipt)
 shared/
   schema.ts            - Drizzle schema definitions
 ```
@@ -47,7 +51,7 @@ shared/
 ## Database Schema
 
 - **organizations** - Multi-tenant org records with branding, tier, and parentOrganizationId for enterprise rollups
-- **users** - User accounts with profiles, experience, socials
+- **users** - User accounts with profiles, experience, socials, resetToken/resetTokenExpiry for password resets
 - **posts** - Feed posts with topics, likes
 - **comments** - Post comments
 - **events** - Events with RSVP tracking
@@ -95,7 +99,8 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 ## Key Features
 
 1. **Multi-tenant**: Organizations with custom branding; admin can update chapter name and upload logo via sidebar header (Professional+ tier)
-2. **Auth**: Session-based login/register
+2. **Auth**: Session-based login/register with password reset flow (forgot-password → email → reset-password)
+12. **Transactional Emails** (Resend): Welcome email on registration, password reset emails, donation receipt emails (tax-deductible notice)
 3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; org admins can bulk-delete all posts (clean slate)
 4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; leadership grouping based on title + admin role; alumni leadership titles prefixed with "Past"
 5. **Events**: Create events, RSVP, virtual meeting support; org admins can bulk-delete all events (Professional+ tier)

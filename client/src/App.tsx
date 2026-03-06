@@ -14,6 +14,8 @@ import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
 import RegisterPage from "@/pages/register";
+import ForgotPasswordPage from "@/pages/forgot-password";
+import ResetPasswordPage from "@/pages/reset-password";
 import FeedPage from "@/pages/feed";
 import MembersPage from "@/pages/members";
 import EventsPage from "@/pages/events";
@@ -87,8 +89,8 @@ function AppRouter() {
     );
   }
 
-  const publicRoutes = ["/", "/login", "/register"];
-  const isPublicRoute = publicRoutes.includes(location);
+  const publicRoutes = ["/", "/login", "/register", "/forgot-password", "/reset-password"];
+  const isPublicRoute = publicRoutes.includes(location) || location.startsWith("/reset-password");
 
   if (!isAuthenticated && !isPublicRoute) {
     return <Redirect to="/login" />;
@@ -104,6 +106,8 @@ function AppRouter() {
         <Route path="/" component={LandingPage} />
         <Route path="/login" component={LoginPage} />
         <Route path="/register" component={RegisterPage} />
+        <Route path="/forgot-password" component={ForgotPasswordPage} />
+        <Route path="/reset-password" component={ResetPasswordPage} />
         <Route>
           <Redirect to="/login" />
         </Route>
