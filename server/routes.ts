@@ -10,6 +10,7 @@ import { seedDatabase } from "./seed";
 import { z } from "zod";
 import { sendDonationReceiptEmail } from "./email";
 import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
+import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, validateBody } from "./validation";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
@@ -102,18 +103,6 @@ function requireTier(minTier: string) {
   };
 }
 
-const ALLOWED_USER_UPDATE_FIELDS = [
-  "firstName", "lastName", "bio", "title", "major", "graduationYear",
-  "pronouns", "location", "isMentorAvailable", "avatar", "resume", "experience", "socials",
-] as const;
-
-function pickAllowedFields(body: any) {
-  const result: any = {};
-  for (const key of ALLOWED_USER_UPDATE_FIELDS) {
-    if (key in body) result[key] = body[key];
-  }
-  return result;
-}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -171,9 +160,10 @@ export async function registerRoutes(
     if (user.organizationId !== req.params.id) {
       return res.status(403).json({ message: "You can only update your own organization" });
     }
-    const allowed: Record<string, any> = {};
-    if ("name" in req.body) allowed.name = req.body.name;
-    if ("description" in req.body) allowed.description = req.body.description;
+    const validation = validateBody(updateOrgSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const allowed = validation.data;
+    if (Object.keys(allowed).length === 0) return res.status(400).json({ message: "No valid fields to update" });
     const org = await storage.updateOrganization(req.params.id, allowed);
     if (!org) return res.status(404).json({ message: "Organization not found" });
     res.json(org);
@@ -187,20 +177,9 @@ export async function registerRoutes(
     if (user.organizationId !== req.params.id) {
       return res.status(403).json({ message: "You can only update your own organization" });
     }
-    const allowed: Record<string, any> = {};
-    if ("givingGoal" in req.body && typeof req.body.givingGoal === "number" && req.body.givingGoal > 0) {
-      allowed.givingGoal = req.body.givingGoal;
-    }
-    if ("givingYearType" in req.body && ["calendar", "fiscal"].includes(req.body.givingYearType)) {
-      allowed.givingYearType = req.body.givingYearType;
-    }
-    const datePattern = /^\d{2}-\d{2}$/;
-    if ("fiscalYearStart" in req.body && typeof req.body.fiscalYearStart === "string" && datePattern.test(req.body.fiscalYearStart)) {
-      allowed.fiscalYearStart = req.body.fiscalYearStart;
-    }
-    if ("fiscalYearEnd" in req.body && typeof req.body.fiscalYearEnd === "string" && datePattern.test(req.body.fiscalYearEnd)) {
-      allowed.fiscalYearEnd = req.body.fiscalYearEnd;
-    }
+    const validation = validateBody(givingSettingsSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const allowed = validation.data;
     if (Object.keys(allowed).length === 0) {
       return res.status(400).json({ message: "No valid fields to update" });
     }
@@ -256,7 +235,9 @@ export async function registerRoutes(
 
   app.patch("/api/users/:id", requireAuth, async (req, res) => {
     if (req.user!.id !== req.params.id) return res.status(403).json({ message: "Forbidden" });
-    const allowedData = pickAllowedFields(req.body);
+    const validation = validateBody(updateUserSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const allowedData = validation.data;
     if (Object.keys(allowedData).length === 0) return res.status(400).json({ message: "No valid fields to update" });
     const updated = await storage.updateUser(req.params.id, allowedData);
     if (!updated) return res.status(404).json({ message: "User not found" });
@@ -290,18 +271,20 @@ export async function registerRoutes(
   });
 
   app.post("/api/posts", requireAuth, async (req, res) => {
-    const { content, topic, organizationId, images } = req.body;
-    if (!content || !organizationId) return res.status(400).json({ message: "Content and organizationId are required" });
+    const validation = validateBody(createPostSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { content, topic, organizationId, images } = validation.data;
+
     let validatedImages: string[] | null = null;
-    if (images && Array.isArray(images)) {
+    if (images && images.length > 0) {
       const validPrefix = "/uploads/posts/";
-      const allValid = images.every((url: string) => typeof url === "string" && url.startsWith(validPrefix) && !url.includes(".."));
+      const allValid = images.every((url: string) => url.startsWith(validPrefix) && !url.includes(".."));
       if (!allValid) return res.status(400).json({ message: "Invalid image URLs" });
-      validatedImages = images.slice(0, 4);
+      validatedImages = images;
     }
     const post = await storage.createPost({
       content,
-      topic: topic || "main",
+      topic,
       organizationId,
       authorId: req.user!.id,
       images: validatedImages,
@@ -321,8 +304,13 @@ export async function registerRoutes(
   });
 
   app.post("/api/comments", requireAuth, async (req, res) => {
+    const validation = validateBody(createCommentSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { postId, content } = validation.data;
+
     const comment = await storage.createComment({
-      ...req.body,
+      postId,
+      content,
       authorId: req.user!.id,
     });
     res.status(201).json(comment);
@@ -334,8 +322,12 @@ export async function registerRoutes(
   });
 
   app.post("/api/events", requireAuth, requireTier("professional"), async (req, res) => {
+    const validation = validateBody(createEventSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const data = validation.data;
+
     const event = await storage.createEvent({
-      ...req.body,
+      ...data,
       hostId: req.user!.id,
     });
     res.status(201).json(event);
@@ -387,8 +379,10 @@ export async function registerRoutes(
   });
 
   app.post("/api/messages", requireAuth, async (req, res) => {
-    const { receiverId, content } = req.body;
-    if (!receiverId || !content) return res.status(400).json({ message: "receiverId and content are required" });
+    const validation = validateBody(createMessageSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { receiverId, content } = validation.data;
+
     const message = await storage.createMessage({
       receiverId,
       content,
@@ -409,8 +403,12 @@ export async function registerRoutes(
     if (req.user!.status !== "alumni") {
       return res.status(403).json({ message: "Only alumni professionals can make donations" });
     }
+    const validation = validateBody(createDonationSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const data = validation.data;
+
     const donation = await storage.createDonation({
-      ...req.body,
+      ...data,
       donorId: req.user!.id,
     });
 
@@ -494,11 +492,9 @@ export async function registerRoutes(
   });
 
   app.patch("/api/admin/users/:id/role", requireAuth, requireSuperAdmin, async (req, res) => {
-    const { role } = req.body;
-    const validRoles = ["contributor", "admin", "super_admin"];
-    if (!role || !validRoles.includes(role)) {
-      return res.status(400).json({ message: "Invalid role" });
-    }
+    const validation = validateBody(adminRoleSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { role } = validation.data;
     const targetUser = await storage.getUser(req.params.id);
     if (!targetUser) return res.status(404).json({ message: "User not found" });
     if (targetUser.role === "super_admin" && role !== "super_admin") {
@@ -515,11 +511,9 @@ export async function registerRoutes(
   });
 
   app.patch("/api/admin/users/:id/status", requireAuth, requireSuperAdmin, async (req, res) => {
-    const { status } = req.body;
-    const validStatuses = ["student", "alumni"];
-    if (!status || !validStatuses.includes(status)) {
-      return res.status(400).json({ message: "Invalid status" });
-    }
+    const validation = validateBody(adminStatusSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { status } = validation.data;
     const updated = await storage.updateUser(req.params.id, { status });
     if (!updated) return res.status(404).json({ message: "User not found" });
     const { password: _, ...safeUser } = updated;
@@ -527,7 +521,9 @@ export async function registerRoutes(
   });
 
   app.patch("/api/admin/users/:id/organization", requireAuth, requireSuperAdmin, async (req, res) => {
-    const { organizationId } = req.body;
+    const validation = validateBody(adminUpdateOrgSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { organizationId } = validation.data;
     const updated = await storage.updateUser(req.params.id, { organizationId: organizationId || null });
     if (!updated) return res.status(404).json({ message: "User not found" });
     const { password: _, ...safeUser } = updated;
@@ -552,18 +548,18 @@ export async function registerRoutes(
   });
 
   app.patch("/api/admin/organizations/:id/tier", requireAuth, requireSuperAdmin, async (req, res) => {
-    const { tier } = req.body;
-    const validTiers = ["basic", "professional", "enterprise"];
-    if (!tier || !validTiers.includes(tier)) {
-      return res.status(400).json({ message: "Invalid tier. Must be basic, professional, or enterprise" });
-    }
+    const validation = validateBody(adminTierSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { tier } = validation.data;
     const updated = await storage.updateOrganization(req.params.id, { tier });
     if (!updated) return res.status(404).json({ message: "Organization not found" });
     res.json(updated);
   });
 
   app.patch("/api/admin/organizations/:id/parent", requireAuth, requireSuperAdmin, async (req, res) => {
-    const { parentOrganizationId } = req.body;
+    const validation = validateBody(adminParentOrgSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const { parentOrganizationId } = validation.data;
     if (parentOrganizationId) {
       const parentOrg = await storage.getOrganization(parentOrganizationId);
       if (!parentOrg) return res.status(404).json({ message: "Parent organization not found" });

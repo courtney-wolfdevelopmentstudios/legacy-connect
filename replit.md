@@ -45,6 +45,7 @@ server/
   resend.ts            - Resend email client (Replit integration)
   email.ts             - Email service (welcome, password reset, donation receipt)
   rate-limit.ts        - Rate limiting middleware (auth, API, upload limits)
+  validation.ts        - Zod validation schemas for all API endpoints
 shared/
   schema.ts            - Drizzle schema definitions
 ```

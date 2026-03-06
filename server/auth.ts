@@ -14,6 +14,7 @@ function hashToken(token: string): string {
 import connectPg from "connect-pg-simple";
 import { pool } from "./db";
 import { authRateLimiter, passwordResetRateLimiter, registrationRateLimiter } from "./rate-limit";
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, validateBody } from "./validation";
 
 const scryptAsync = promisify(scrypt);
 
@@ -86,7 +87,10 @@ export function setupAuth(app: Express) {
 
   app.post("/api/auth/register", registrationRateLimiter, async (req, res, next) => {
     try {
-      const { username, password, email, firstName, lastName, organizationId, status } = req.body;
+      const validation = validateBody(registerSchema, req.body);
+      if (!validation.success) return res.status(400).json({ message: validation.error });
+      const { username, password, email, firstName, lastName, organizationId, status } = validation.data;
+
       const existingUser = await storage.getUserByUsername(username);
       if (existingUser) return res.status(400).json({ message: "Username already exists" });
       const existingEmail = await storage.getUserByEmail(email);
@@ -118,6 +122,8 @@ export function setupAuth(app: Express) {
   });
 
   app.post("/api/auth/login", authRateLimiter, (req, res, next) => {
+    const validation = validateBody(loginSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
     passport.authenticate("local", (err: any, user: Express.User | false, info: any) => {
       if (err) return next(err);
       if (!user) return res.status(401).json({ message: info?.message || "Invalid credentials" });
@@ -138,8 +144,9 @@ export function setupAuth(app: Express) {
 
   app.post("/api/auth/forgot-password", passwordResetRateLimiter, async (req, res) => {
     try {
-      const { email } = req.body;
-      if (!email) return res.status(400).json({ message: "Email is required" });
+      const validation = validateBody(forgotPasswordSchema, req.body);
+      if (!validation.success) return res.status(400).json({ message: validation.error });
+      const { email } = validation.data;
 
       const user = await storage.getUserByEmail(email);
       if (!user) {
@@ -161,13 +168,9 @@ export function setupAuth(app: Express) {
 
   app.post("/api/auth/reset-password", authRateLimiter, async (req, res) => {
     try {
-      const { token, password } = req.body;
-      if (!token || !password) {
-        return res.status(400).json({ message: "Token and password are required" });
-      }
-      if (password.length < 6) {
-        return res.status(400).json({ message: "Password must be at least 6 characters" });
-      }
+      const validation = validateBody(resetPasswordSchema, req.body);
+      if (!validation.success) return res.status(400).json({ message: validation.error });
+      const { token, password } = validation.data;
 
       const hashedToken = hashToken(token);
       const user = await storage.getUserByResetToken(hashedToken);
