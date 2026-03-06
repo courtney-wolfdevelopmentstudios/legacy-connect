@@ -100,6 +100,8 @@ export const updateUserSchema = z.object({
 export const updateOrgSchema = z.object({
   name: z.string().min(1).max(200).trim().optional(),
   description: z.string().max(2000).nullable().optional(),
+  primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
+  secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
 }).strict();
 
 export const givingSettingsSchema = z.object({

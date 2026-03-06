@@ -34,6 +34,7 @@ client/src/
     events.tsx         - Events with RSVP and creation (Professional+ tier)
     messages.tsx       - Direct messaging
     giving.tsx         - Donation/giving page (Professional+ tier)
+    org-settings.tsx   - Organization settings (admin-only: name, description, branding, invite link)
     support.tsx        - Tech support ticketing (admin-only)
     admin.tsx          - Super admin dashboard with tier & parent org management
     profile.tsx        - User profiles with edit capability
@@ -138,6 +139,12 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
     - **Organizations tab**: Overview of each org with member/post/event/donation counts, revenue; tier change dropdown; parent org assignment
     - Access control: sidebar link + `/admin` route only visible to `super_admin` role; API routes protected by `requireSuperAdmin` middleware; admin query cache cleared on logout
     - Safety: cannot delete own account, cannot remove/demote the last super admin
+16. **Organization Settings Page**: Admin-only `/org-settings` page for managing org details
+    - Edit org name and description
+    - Branding: primary/secondary color pickers with preview (Professional+ tier only, server-enforced)
+    - Logo upload (Professional+ tier, server-enforced via requireTier middleware)
+    - Invite link management: view, copy, and regenerate invite links
+    - Sidebar link visible only for admin/super_admin with an organization
 11. **Enterprise Dashboard**: Rollup analytics across all child chapters with aggregate stats
 14. **Organization Gating**: Invite-based membership system
     - Organizations have unique invite codes; share via `/register?invite=CODE`

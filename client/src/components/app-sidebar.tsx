@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X, Shield, Building2, ChevronsUpDown, UserPlus, Headphones } from "lucide-react";
+import { Home, Users, Calendar, MessageSquare, Heart, User, LogOut, Newspaper, Sun, Moon, Camera, Edit, Check, X, Shield, Building2, ChevronsUpDown, UserPlus, Headphones, Settings } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -112,6 +112,7 @@ export function AppSidebar() {
   }
 
   if (isAdmin) {
+    navItems.push({ title: "Org Settings", url: "/org-settings", icon: Settings });
     navItems.push({ title: "Support", url: "/support", icon: Headphones });
   }
 

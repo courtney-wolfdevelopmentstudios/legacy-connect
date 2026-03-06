@@ -169,7 +169,15 @@ export async function registerRoutes(
     }
     const validation = validateBody(updateOrgSchema, req.body);
     if (!validation.success) return res.status(400).json({ message: validation.error });
-    const allowed = validation.data;
+    const allowed = { ...validation.data };
+    if (allowed.primaryColor || allowed.secondaryColor) {
+      const org = await storage.getOrganization(req.params.id);
+      if (!org) return res.status(404).json({ message: "Organization not found" });
+      const tierOrder = ["basic", "professional", "enterprise"];
+      if (tierOrder.indexOf(org.tier) < tierOrder.indexOf("professional")) {
+        return res.status(403).json({ message: "Branding customization requires Professional tier or above" });
+      }
+    }
     if (Object.keys(allowed).length === 0) return res.status(400).json({ message: "No valid fields to update" });
     const org = await storage.updateOrganization(req.params.id, allowed);
     if (!org) return res.status(404).json({ message: "Organization not found" });
