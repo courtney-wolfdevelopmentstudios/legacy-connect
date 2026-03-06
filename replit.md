@@ -34,6 +34,7 @@ client/src/
     events.tsx         - Events with RSVP and creation (Professional+ tier)
     messages.tsx       - Direct messaging
     giving.tsx         - Donation/giving page (Professional+ tier)
+    support.tsx        - Tech support ticketing (admin-only)
     admin.tsx          - Super admin dashboard with tier & parent org management
     profile.tsx        - User profiles with edit capability
     enterprise.tsx     - Enterprise rollup dashboard (Enterprise tier only)
@@ -66,6 +67,7 @@ shared/
 - **donations** - Giving/donation records
 - **userOrganizations** - Join table for enterprise multi-chapter memberships (userId, organizationId, role)
 - **joinRequests** - Membership requests: userId, organizationId, status (pending/approved/rejected), requestedAt, reviewedAt, reviewedBy
+- **supportTickets** - Tech support tickets: submitterId, organizationId, subject, description, category, priority, status, adminNotes, createdAt, updatedAt, resolvedAt
 
 ## Access Levels (Role System)
 
@@ -141,6 +143,13 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
     - Org admin: `/join-requests` page for managing own org's requests and invite links
     - Invite codes can be regenerated (invalidates old link)
     - Duplicate join request prevention (same user + same org)
+15. **Support Ticketing**: In-app tech support system (admin-only)
+    - Only users with `admin` or `super_admin` role can submit tickets
+    - Tickets have subject, description, category (general/bug/account/billing/feature_request), priority (low/medium/high/urgent), and status (open/in_progress/resolved/closed)
+    - Org admins see only their own tickets; super admins see all tickets across all orgs
+    - Super admins can update ticket status, priority, and add admin notes
+    - Status filter and ticket count stats (open/in progress/resolved) on the support page
+    - Sidebar link visible only to admins (org admin + super admin)
 
 ## Demo Credentials
 

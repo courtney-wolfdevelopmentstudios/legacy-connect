@@ -125,6 +125,19 @@ export const joinRequestActionSchema = z.object({
   action: z.enum(["approved", "rejected"], { message: "Action must be 'approved' or 'rejected'" }),
 });
 
+export const createSupportTicketSchema = z.object({
+  subject: z.string().min(3, "Subject must be at least 3 characters").max(200, "Subject too long").trim(),
+  description: z.string().min(10, "Description must be at least 10 characters").max(5000, "Description too long").trim(),
+  category: z.enum(["general", "bug", "account", "billing", "feature_request"], { message: "Invalid category" }),
+  priority: z.enum(["low", "medium", "high", "urgent"], { message: "Invalid priority" }),
+});
+
+export const updateSupportTicketSchema = z.object({
+  status: z.enum(["open", "in_progress", "resolved", "closed"]).optional(),
+  adminNotes: z.string().max(5000).optional(),
+  priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+});
+
 export const uuidParamSchema = z.string().uuid("Invalid ID format");
 
 export function validateBody<T>(schema: z.ZodSchema<T>, body: unknown): { success: true; data: T } | { success: false; error: string } {

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { sendDonationReceiptEmail } from "./email";
 import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
 import { csrfProtection, csrfTokenEndpoint } from "./csrf";
-import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, validateBody } from "./validation";
+import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, createSupportTicketSchema, updateSupportTicketSchema, validateBody } from "./validation";
 import { randomBytes } from "crypto";
 import { sendJoinRequestNotification, sendJoinRequestDecision } from "./email";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
@@ -986,6 +986,106 @@ export async function registerRoutes(
   app.get("/api/users/active-chapter", requireAuth, async (req, res) => {
     const activeOrgId = (req.session as any).activeOrganizationId || req.user!.organizationId;
     res.json({ activeOrganizationId: activeOrgId });
+  });
+
+  app.post("/api/support-tickets", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (user.role !== "admin" && user.role !== "super_admin") {
+        return res.status(403).json({ message: "Only admins can submit support tickets" });
+      }
+      const validation = validateBody(createSupportTicketSchema, req.body);
+      if (!validation.success) return res.status(400).json({ message: validation.error });
+      const ticket = await storage.createSupportTicket({
+        ...validation.data,
+        submitterId: user.id,
+        organizationId: user.organizationId,
+      });
+      res.status(201).json(ticket);
+    } catch (error: any) {
+      res.status(500).json({ message: "Failed to create support ticket" });
+    }
+  });
+
+  app.get("/api/support-tickets", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (user.role !== "admin" && user.role !== "super_admin") {
+        return res.status(403).json({ message: "Only admins can view support tickets" });
+      }
+      let tickets;
+      if (user.role === "super_admin") {
+        tickets = await storage.getAllSupportTickets();
+      } else if (user.organizationId) {
+        tickets = await storage.getSupportTicketsByOrganization(user.organizationId);
+      } else {
+        tickets = await storage.getSupportTicketsBySubmitter(user.id);
+      }
+      const ticketsWithSubmitter = await Promise.all(
+        tickets.map(async (ticket) => {
+          const submitter = await storage.getUser(ticket.submitterId);
+          const org = ticket.organizationId ? await storage.getOrganization(ticket.organizationId) : null;
+          return {
+            ...ticket,
+            submitterName: submitter ? `${submitter.firstName} ${submitter.lastName}` : "Unknown",
+            submitterUsername: submitter?.username,
+            organizationName: org?.name || null,
+          };
+        })
+      );
+      res.json(ticketsWithSubmitter);
+    } catch (error: any) {
+      res.status(500).json({ message: "Failed to fetch support tickets" });
+    }
+  });
+
+  app.get("/api/support-tickets/:id", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (user.role !== "admin" && user.role !== "super_admin") {
+        return res.status(403).json({ message: "Only admins can view support tickets" });
+      }
+      const idCheck = z.string().uuid().safeParse(req.params.id);
+      if (!idCheck.success) return res.status(400).json({ message: "Invalid ticket ID" });
+      const ticket = await storage.getSupportTicket(req.params.id);
+      if (!ticket) return res.status(404).json({ message: "Ticket not found" });
+      if (user.role !== "super_admin" && ticket.organizationId !== user.organizationId) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+      const submitter = await storage.getUser(ticket.submitterId);
+      const org = ticket.organizationId ? await storage.getOrganization(ticket.organizationId) : null;
+      res.json({
+        ...ticket,
+        submitterName: submitter ? `${submitter.firstName} ${submitter.lastName}` : "Unknown",
+        submitterUsername: submitter?.username,
+        organizationName: org?.name || null,
+      });
+    } catch (error: any) {
+      res.status(500).json({ message: "Failed to fetch support ticket" });
+    }
+  });
+
+  app.patch("/api/support-tickets/:id", requireAuth, async (req, res) => {
+    try {
+      const user = req.user!;
+      if (user.role !== "super_admin") {
+        return res.status(403).json({ message: "Only super admins can update support tickets" });
+      }
+      const idCheck = z.string().uuid().safeParse(req.params.id);
+      if (!idCheck.success) return res.status(400).json({ message: "Invalid ticket ID" });
+      const ticket = await storage.getSupportTicket(req.params.id);
+      if (!ticket) return res.status(404).json({ message: "Ticket not found" });
+      const validation = validateBody(updateSupportTicketSchema, req.body);
+      if (!validation.success) return res.status(400).json({ message: validation.error });
+      const updateData: any = { ...validation.data };
+      if (validation.data.status === "resolved" || validation.data.status === "closed") {
+        updateData.resolvedAt = new Date();
+      }
+      const updated = await storage.updateSupportTicket(req.params.id, updateData);
+      res.json(updated);
+    } catch (error: any) {
+      res.status(500).json({ message: "Failed to update support ticket" });
+    }
   });
 
   return httpServer;

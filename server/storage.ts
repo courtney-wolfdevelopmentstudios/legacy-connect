@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { eq, and, or, desc, asc } from "drizzle-orm";
 import {
-  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests,
+  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests, supportTickets,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type Post, type InsertPost,
@@ -11,6 +11,7 @@ import {
   type Donation, type InsertDonation,
   type UserOrganization, type InsertUserOrganization,
   type JoinRequest, type InsertJoinRequest,
+  type SupportTicket, type InsertSupportTicket,
 } from "@shared/schema";
 import { sql } from "drizzle-orm";
 
@@ -71,6 +72,13 @@ export interface IStorage {
   getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined>;
   getJoinRequest(id: string): Promise<JoinRequest | undefined>;
   updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined>;
+
+  createSupportTicket(data: InsertSupportTicket): Promise<SupportTicket>;
+  getSupportTicketsBySubmitter(userId: string): Promise<SupportTicket[]>;
+  getSupportTicketsByOrganization(orgId: string): Promise<SupportTicket[]>;
+  getAllSupportTickets(): Promise<SupportTicket[]>;
+  getSupportTicket(id: string): Promise<SupportTicket | undefined>;
+  updateSupportTicket(id: string, data: Partial<SupportTicket>): Promise<SupportTicket | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -361,6 +369,33 @@ export class DatabaseStorage implements IStorage {
   async updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined> {
     const [result] = await db.update(joinRequests).set(data).where(eq(joinRequests.id, id)).returning();
     return result;
+  }
+
+  async createSupportTicket(data: InsertSupportTicket): Promise<SupportTicket> {
+    const [ticket] = await db.insert(supportTickets).values(data).returning();
+    return ticket;
+  }
+
+  async getSupportTicketsBySubmitter(userId: string): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets).where(eq(supportTickets.submitterId, userId)).orderBy(desc(supportTickets.createdAt));
+  }
+
+  async getSupportTicketsByOrganization(orgId: string): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets).where(eq(supportTickets.organizationId, orgId)).orderBy(desc(supportTickets.createdAt));
+  }
+
+  async getAllSupportTickets(): Promise<SupportTicket[]> {
+    return db.select().from(supportTickets).orderBy(desc(supportTickets.createdAt));
+  }
+
+  async getSupportTicket(id: string): Promise<SupportTicket | undefined> {
+    const [ticket] = await db.select().from(supportTickets).where(eq(supportTickets.id, id));
+    return ticket;
+  }
+
+  async updateSupportTicket(id: string, data: Partial<SupportTicket>): Promise<SupportTicket | undefined> {
+    const [ticket] = await db.update(supportTickets).set({ ...data, updatedAt: new Date() }).where(eq(supportTickets.id, id)).returning();
+    return ticket;
   }
 }
 
