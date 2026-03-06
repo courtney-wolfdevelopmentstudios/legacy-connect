@@ -8,10 +8,10 @@ import { storage } from "./storage";
 import { setupAuth } from "./auth";
 import { seedDatabase } from "./seed";
 import { z } from "zod";
-import { sendDonationReceiptEmail } from "./email";
+import { sendDonationReceiptEmail, buildEmailHtml } from "./email";
 import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
 import { csrfProtection, csrfTokenEndpoint } from "./csrf";
-import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, createSupportTicketSchema, updateSupportTicketSchema, validateBody } from "./validation";
+import { createCommentSchema, createEventSchema, createDonationSchema, createMessageSchema, createPostSchema, adminUpdateOrgSchema, adminParentOrgSchema, updateUserSchema, updateOrgSchema, givingSettingsSchema, adminRoleSchema, adminStatusSchema, adminTierSchema, joinRequestActionSchema, createSupportTicketSchema, updateSupportTicketSchema, updateEmailTemplateSchema, validateBody } from "./validation";
 import { randomBytes } from "crypto";
 import { sendJoinRequestNotification, sendJoinRequestDecision } from "./email";
 import { getUncachableStripeClient, getStripePublishableKey } from "./stripeClient";
@@ -953,6 +953,77 @@ export async function registerRoutes(
     });
     if (!updated) return res.status(404).json({ message: "Organization not found" });
     res.json(updated);
+  });
+
+  app.get("/api/admin/email-templates", requireAuth, requireSuperAdmin, async (_req, res) => {
+    const templates = await storage.getAllEmailTemplates();
+    res.json(templates);
+  });
+
+  app.patch("/api/admin/email-templates/:id", requireAuth, requireSuperAdmin, async (req, res) => {
+    if (!req.params.id || req.params.id.length > 100) {
+      return res.status(400).json({ message: "Invalid template ID" });
+    }
+    const validation = validateBody(updateEmailTemplateSchema, req.body);
+    if (!validation.success) return res.status(400).json({ message: validation.error });
+    const allowed = validation.data;
+    if (Object.keys(allowed).length === 0) return res.status(400).json({ message: "No valid fields to update" });
+    const template = await storage.updateEmailTemplate(req.params.id, allowed);
+    if (!template) return res.status(404).json({ message: "Email template not found" });
+    res.json(template);
+  });
+
+  app.post("/api/admin/email-templates/:id/test", requireAuth, requireSuperAdmin, async (req, res) => {
+    if (!req.params.id || req.params.id.length > 100) {
+      return res.status(400).json({ message: "Invalid template ID" });
+    }
+    const template = await storage.getEmailTemplate(req.params.id);
+    if (!template) return res.status(404).json({ message: "Email template not found" });
+    try {
+      const { getUncachableResendClient } = await import("./resend");
+      const { client, fromEmail } = await getUncachableResendClient();
+      const user = req.user!;
+      const subject = template.subject
+        .replace(/\{\{APP_NAME\}\}/g, "Legacy Connect")
+        .replace(/\{\{firstName\}\}/g, user.firstName)
+        .replace(/\{\{lastName\}\}/g, user.lastName)
+        .replace(/\{\{orgName\}\}/g, "Sample Organization")
+        .replace(/\{\{amount\}\}/g, "$100.00")
+        .replace(/\{\{requesterName\}\}/g, "Jane Doe")
+        .replace(/\{\{requesterEmail\}\}/g, "jane@example.com")
+        .replace(/\{\{decision\}\}/g, "approved")
+        .replace(/\{\{decisionTitle\}\}/g, "Approved");
+      const bodyContent = template.bodyHtml
+        .replace(/\{\{APP_NAME\}\}/g, "Legacy Connect")
+        .replace(/\{\{firstName\}\}/g, user.firstName)
+        .replace(/\{\{lastName\}\}/g, user.lastName)
+        .replace(/\{\{orgName\}\}/g, "Sample Organization")
+        .replace(/\{\{amount\}\}/g, "$100.00")
+        .replace(/\{\{donationDate\}\}/g, new Date().toLocaleDateString())
+        .replace(/\{\{donationType\}\}/g, "One-time")
+        .replace(/\{\{requesterName\}\}/g, "Jane Doe")
+        .replace(/\{\{requesterEmail\}\}/g, "jane@example.com")
+        .replace(/\{\{decision\}\}/g, "approved")
+        .replace(/\{\{decisionTitle\}\}/g, "Approved")
+        .replace(/\{\{decisionBody\}\}/g, "<p>Great news! Your request has been approved.</p>")
+        .replace(/\{\{decisionButton\}\}/g, "Go to Your Community")
+        .replace(/\{\{decisionColor\}\}/g, "#10B981");
+      const buttonText = template.buttonText
+        ?.replace(/\{\{decisionButton\}\}/g, "Go to Your Community") || null;
+      const buttonColor = (template.buttonColor || "#3B82F6")
+        .replace(/\{\{decisionColor\}\}/g, "#10B981");
+      const html = buildEmailHtml(template.heading.replace(/\{\{APP_NAME\}\}/g, "Legacy Connect").replace(/\{\{decisionTitle\}\}/g, "Approved"), bodyContent, buttonText, buttonColor, "#");
+      await client.emails.send({
+        from: fromEmail || "Legacy Connect <noreply@resend.dev>",
+        to: user.email,
+        subject: `[TEST] ${subject}`,
+        html,
+      });
+      res.json({ message: "Test email sent to " + user.email });
+    } catch (error: any) {
+      console.error("Failed to send test email:", error);
+      res.status(500).json({ message: "Failed to send test email: " + (error.message || "Unknown error") });
+    }
   });
 
   app.get("/api/organizations/:orgId/children", requireAuth, requireTier("enterprise"), async (req, res) => {

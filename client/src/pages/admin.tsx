@@ -11,14 +11,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import {
   Users, Building2, BarChart3, DollarSign, Newspaper,
   Calendar, TrendingUp, Search, Trash2, Shield,
   GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles,
   Plus, X as XIcon, Link2, Check, XCircle, Copy, RefreshCw, Clock, UserPlus,
-  MapPin, Activity, Zap
+  MapPin, Activity, Zap, Mail, Eye, Send, Pencil, ArrowLeft
 } from "lucide-react";
-import type { Organization, User, UserOrganization } from "@shared/schema";
+import type { Organization, User, UserOrganization, EmailTemplate } from "@shared/schema";
 
 type SafeUser = Omit<User, "password">;
 
@@ -128,6 +131,14 @@ export default function AdminPage() {
   const [orgFilter, setOrgFilter] = useState<string>("all");
   const [membershipUser, setMembershipUser] = useState<SafeUser | null>(null);
   const [addChapterOrgId, setAddChapterOrgId] = useState<string>("");
+  const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
+  const [templateSubject, setTemplateSubject] = useState("");
+  const [templateHeading, setTemplateHeading] = useState("");
+  const [templateBody, setTemplateBody] = useState("");
+  const [templateButtonText, setTemplateButtonText] = useState("");
+  const [templateButtonColor, setTemplateButtonColor] = useState("#3B82F6");
+  const [templateActive, setTemplateActive] = useState(true);
+  const [previewMode, setPreviewMode] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin";
 
@@ -303,6 +314,84 @@ export default function AdminPage() {
     onError: () => toast({ title: "Failed to regenerate invite link", variant: "destructive" }),
   });
 
+  const { data: emailTemplatesData, isLoading: emailTemplatesLoading } = useQuery<EmailTemplate[]>({
+    queryKey: ["/api/admin/email-templates"],
+    enabled: isSuperAdmin,
+  });
+
+  const updateTemplate = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Record<string, any> }) =>
+      apiRequest("PATCH", `/api/admin/email-templates/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/email-templates"] });
+      toast({ title: "Template updated successfully" });
+      setEditingTemplate(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update template", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const sendTestEmail = useMutation({
+    mutationFn: (id: string) => apiRequest("POST", `/api/admin/email-templates/${id}/test`),
+    onSuccess: () => {
+      toast({ title: "Test email sent", description: `Check ${user?.email} for the test email` });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to send test email", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const openTemplateEditor = (template: EmailTemplate) => {
+    setEditingTemplate(template);
+    setTemplateSubject(template.subject);
+    setTemplateHeading(template.heading);
+    setTemplateBody(template.bodyHtml);
+    setTemplateButtonText(template.buttonText || "");
+    setTemplateButtonColor(template.buttonColor || "#3B82F6");
+    setTemplateActive(template.isActive);
+    setPreviewMode(false);
+  };
+
+  const handleTemplateSave = () => {
+    if (!editingTemplate) return;
+    const updates: Record<string, any> = {};
+    if (templateSubject !== editingTemplate.subject) updates.subject = templateSubject;
+    if (templateHeading !== editingTemplate.heading) updates.heading = templateHeading;
+    if (templateBody !== editingTemplate.bodyHtml) updates.bodyHtml = templateBody;
+    if (templateButtonText !== (editingTemplate.buttonText || "")) updates.buttonText = templateButtonText || null;
+    if (templateButtonColor !== (editingTemplate.buttonColor || "#3B82F6")) updates.buttonColor = templateButtonColor;
+    if (templateActive !== editingTemplate.isActive) updates.isActive = templateActive;
+    if (Object.keys(updates).length === 0) {
+      toast({ title: "No changes to save" });
+      return;
+    }
+    updateTemplate.mutate({ id: editingTemplate.id, data: updates });
+  };
+
+  const getTemplateTypeIcon = (type: string) => {
+    const icons: Record<string, string> = {
+      welcome: "👋",
+      password_reset: "🔑",
+      donation_receipt: "🎁",
+      join_request_notification: "📥",
+      join_request_decision: "✅",
+    };
+    return icons[type] || "📧";
+  };
+
+  const getTemplateVariableHelp = (type: string): string[] => {
+    const base = ["{{APP_NAME}}", "{{firstName}}", "{{lastName}}"];
+    const extras: Record<string, string[]> = {
+      welcome: [],
+      password_reset: [],
+      donation_receipt: ["{{orgName}}", "{{amount}}", "{{donationDate}}", "{{donationType}}"],
+      join_request_notification: ["{{orgName}}", "{{requesterName}}", "{{requesterEmail}}"],
+      join_request_decision: ["{{orgName}}", "{{decision}}", "{{decisionTitle}}", "{{decisionBody}}", "{{decisionButton}}", "{{decisionColor}}"],
+    };
+    return [...base, ...(extras[type] || [])];
+  };
+
   const filteredUsers = (allUsers || []).filter((u) => {
     const matchesSearch =
       !searchQuery ||
@@ -347,11 +436,15 @@ export default function AdminPage() {
       </div>
 
       <Tabs defaultValue="analytics" data-testid="admin-tabs">
-        <TabsList className="grid w-full grid-cols-4 max-w-lg">
+        <TabsList className="grid w-full grid-cols-5 max-w-2xl">
           <TabsTrigger value="analytics" data-testid="tab-analytics">Analytics</TabsTrigger>
           <TabsTrigger value="users" data-testid="tab-users">Users</TabsTrigger>
           <TabsTrigger value="organizations" data-testid="tab-organizations">Organizations</TabsTrigger>
           <TabsTrigger value="requests" data-testid="tab-requests">Requests</TabsTrigger>
+          <TabsTrigger value="emails" data-testid="tab-emails">
+            <Mail className="w-3.5 h-3.5 mr-1" />
+            Emails
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="analytics" className="space-y-6 mt-6">
@@ -1033,6 +1126,265 @@ export default function AdminPage() {
               ))}
             </div>
           </div>
+        </TabsContent>
+
+        <TabsContent value="emails" className="space-y-6 mt-6">
+          {editingTemplate ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Button variant="ghost" size="sm" onClick={() => setEditingTemplate(null)} data-testid="button-back-templates">
+                  <ArrowLeft className="w-4 h-4 mr-1" />
+                  Back
+                </Button>
+                <h2 className="text-lg font-semibold">{editingTemplate.name}</h2>
+                <Badge variant={templateActive ? "default" : "secondary"} className="text-xs">
+                  {templateActive ? "Active" : "Inactive"}
+                </Badge>
+              </div>
+
+              <div className="flex gap-2 mb-4">
+                <Button
+                  variant={previewMode ? "outline" : "default"}
+                  size="sm"
+                  onClick={() => setPreviewMode(false)}
+                  data-testid="button-edit-mode"
+                >
+                  <Pencil className="w-3.5 h-3.5 mr-1" />
+                  Edit
+                </Button>
+                <Button
+                  variant={previewMode ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPreviewMode(true)}
+                  data-testid="button-preview-mode"
+                >
+                  <Eye className="w-3.5 h-3.5 mr-1" />
+                  Preview
+                </Button>
+              </div>
+
+              {previewMode ? (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Eye className="w-4 h-4" />
+                      Email Preview
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="border rounded-lg p-4 bg-white" data-testid="email-preview">
+                      <p className="text-sm text-muted-foreground mb-2"><strong>Subject:</strong> {templateSubject}</p>
+                      <hr className="my-3" />
+                      <div
+                        className="email-preview-content"
+                        dangerouslySetInnerHTML={{
+                          __html: `
+                            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                              <div style="text-align: center; margin-bottom: 24px;">
+                                <div style="display: inline-block; width: 48px; height: 48px; background-color: ${templateButtonColor}; border-radius: 8px; line-height: 48px; color: white; font-weight: bold; font-size: 18px;">LC</div>
+                                <h1 style="margin: 12px 0 0; font-size: 20px; color: #111827;">${templateHeading}</h1>
+                              </div>
+                              <div style="background-color: #f9fafb; border-radius: 12px; padding: 24px; margin-bottom: 16px;">
+                                ${templateBody}
+                                ${templateButtonText ? `<div style="text-align: center; margin-top: 20px;">
+                                  <span style="display: inline-block; background-color: ${templateButtonColor}; color: white; padding: 10px 24px; border-radius: 8px; font-weight: 600; font-size: 14px;">${templateButtonText}</span>
+                                </div>` : ""}
+                              </div>
+                              <p style="font-size: 12px; color: #9ca3af; text-align: center;">&copy; ${new Date().getFullYear()} Legacy Connect. All rights reserved.</p>
+                            </div>
+                          `,
+                        }}
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Card className="md:col-span-2">
+                    <CardHeader>
+                      <CardTitle className="text-sm">Template Settings</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="tmpl-subject">Subject Line</Label>
+                          <Input
+                            id="tmpl-subject"
+                            value={templateSubject}
+                            onChange={(e) => setTemplateSubject(e.target.value)}
+                            data-testid="input-template-subject"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="tmpl-heading">Email Heading</Label>
+                          <Input
+                            id="tmpl-heading"
+                            value={templateHeading}
+                            onChange={(e) => setTemplateHeading(e.target.value)}
+                            data-testid="input-template-heading"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="tmpl-body">Body Content (HTML)</Label>
+                        <Textarea
+                          id="tmpl-body"
+                          value={templateBody}
+                          onChange={(e) => setTemplateBody(e.target.value)}
+                          rows={10}
+                          className="font-mono text-sm"
+                          data-testid="input-template-body"
+                        />
+                      </div>
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="tmpl-btn-text">Button Text</Label>
+                          <Input
+                            id="tmpl-btn-text"
+                            value={templateButtonText}
+                            onChange={(e) => setTemplateButtonText(e.target.value)}
+                            placeholder="Leave empty for no button"
+                            data-testid="input-template-button-text"
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="tmpl-btn-color">Button Color</Label>
+                          <div className="flex gap-2">
+                            <input
+                              type="color"
+                              id="tmpl-btn-color"
+                              value={templateButtonColor}
+                              onChange={(e) => setTemplateButtonColor(e.target.value)}
+                              className="w-10 h-10 rounded cursor-pointer border"
+                              data-testid="input-template-button-color"
+                            />
+                            <Input
+                              value={templateButtonColor}
+                              onChange={(e) => setTemplateButtonColor(e.target.value)}
+                              className="flex-1"
+                              data-testid="input-template-button-color-text"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Active</Label>
+                          <div className="flex items-center gap-2 pt-2">
+                            <Switch
+                              checked={templateActive}
+                              onCheckedChange={setTemplateActive}
+                              data-testid="switch-template-active"
+                            />
+                            <span className="text-sm text-muted-foreground">{templateActive ? "Enabled" : "Disabled"}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-sm">Available Variables</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="flex flex-wrap gap-1.5">
+                        {getTemplateVariableHelp(editingTemplate.templateType).map((v) => (
+                          <Badge key={v} variant="outline" className="font-mono text-xs cursor-pointer hover:bg-accent" onClick={() => navigator.clipboard.writeText(v)} data-testid={`variable-${v}`}>
+                            {v}
+                          </Badge>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-3">Click a variable to copy it. Paste into subject, heading, or body.</p>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-sm">Template Info</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Type</span>
+                        <span className="font-mono">{editingTemplate.templateType}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Last Updated</span>
+                        <span>{new Date(editingTemplate.updatedAt).toLocaleDateString()}</span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <Button onClick={handleTemplateSave} disabled={updateTemplate.isPending} data-testid="button-save-template">
+                  {updateTemplate.isPending ? "Saving..." : "Save Template"}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => sendTestEmail.mutate(editingTemplate.id)}
+                  disabled={sendTestEmail.isPending}
+                  data-testid="button-send-test-email"
+                >
+                  <Send className="w-4 h-4 mr-1" />
+                  {sendTestEmail.isPending ? "Sending..." : "Send Test Email"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold flex items-center gap-2">
+                    <Mail className="w-5 h-5" />
+                    Email Templates
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-1">Manage the transactional emails sent by the platform</p>
+                </div>
+              </div>
+
+              {emailTemplatesLoading ? (
+                <div className="space-y-3">
+                  {[...Array(5)].map((_, i) => (
+                    <div key={i} className="h-20 bg-muted animate-pulse rounded-lg" />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {(emailTemplatesData || []).map((template) => (
+                    <Card key={template.id} className="hover:border-primary/30 transition-colors cursor-pointer" onClick={() => openTemplateEditor(template)} data-testid={`template-card-${template.templateType}`}>
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <span className="text-2xl">{getTemplateTypeIcon(template.templateType)}</span>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <p className="font-medium" data-testid={`text-template-name-${template.templateType}`}>{template.name}</p>
+                                <Badge variant={template.isActive ? "default" : "secondary"} className="text-[10px]">
+                                  {template.isActive ? "Active" : "Inactive"}
+                                </Badge>
+                              </div>
+                              <p className="text-sm text-muted-foreground mt-0.5 font-mono">{template.subject}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              Updated {new Date(template.updatedAt).toLocaleDateString()}
+                            </span>
+                            <Button variant="ghost" size="sm" data-testid={`button-edit-template-${template.templateType}`}>
+                              <Pencil className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {(!emailTemplatesData || emailTemplatesData.length === 0) && (
+                    <p className="text-muted-foreground text-center py-8">No email templates found</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 

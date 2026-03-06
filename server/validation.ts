@@ -105,6 +105,15 @@ export const updateOrgSchema = z.object({
   secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
 }).strict();
 
+export const updateEmailTemplateSchema = z.object({
+  subject: z.string().min(1).max(500).trim().optional(),
+  heading: z.string().min(1).max(200).trim().optional(),
+  bodyHtml: z.string().min(1).max(50000).optional(),
+  buttonText: z.string().max(100).trim().nullable().optional(),
+  buttonColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
+  isActive: z.boolean().optional(),
+}).strict();
+
 export const givingSettingsSchema = z.object({
   givingGoal: z.number().int().positive("Giving goal must be positive").optional(),
   givingYearType: z.enum(["calendar", "fiscal"]).optional(),

@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { eq, and, or, desc, asc } from "drizzle-orm";
 import {
-  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests, supportTickets, userActivityLogs,
+  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests, supportTickets, emailTemplates, userActivityLogs,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type Post, type InsertPost,
@@ -12,6 +12,7 @@ import {
   type UserOrganization, type InsertUserOrganization,
   type JoinRequest, type InsertJoinRequest,
   type SupportTicket, type InsertSupportTicket,
+  type EmailTemplate,
   type UserActivityLog, type InsertUserActivityLog,
 } from "@shared/schema";
 import { sql } from "drizzle-orm";
@@ -83,6 +84,11 @@ export interface IStorage {
   getAllSupportTickets(): Promise<SupportTicket[]>;
   getSupportTicket(id: string): Promise<SupportTicket | undefined>;
   updateSupportTicket(id: string, data: Partial<SupportTicket>): Promise<SupportTicket | undefined>;
+
+  getAllEmailTemplates(): Promise<EmailTemplate[]>;
+  getEmailTemplate(id: string): Promise<EmailTemplate | undefined>;
+  getEmailTemplateByType(templateType: string): Promise<EmailTemplate | undefined>;
+  updateEmailTemplate(id: string, data: Partial<EmailTemplate>): Promise<EmailTemplate | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -410,6 +416,25 @@ export class DatabaseStorage implements IStorage {
   async getActivityLogsSince(since: Date): Promise<UserActivityLog[]> {
     const { gte } = await import("drizzle-orm");
     return db.select().from(userActivityLogs).where(gte(userActivityLogs.createdAt, since)).orderBy(desc(userActivityLogs.createdAt));
+  }
+
+  async getAllEmailTemplates(): Promise<EmailTemplate[]> {
+    return db.select().from(emailTemplates).orderBy(asc(emailTemplates.name));
+  }
+
+  async getEmailTemplate(id: string): Promise<EmailTemplate | undefined> {
+    const [template] = await db.select().from(emailTemplates).where(eq(emailTemplates.id, id));
+    return template;
+  }
+
+  async getEmailTemplateByType(templateType: string): Promise<EmailTemplate | undefined> {
+    const [template] = await db.select().from(emailTemplates).where(eq(emailTemplates.templateType, templateType));
+    return template;
+  }
+
+  async updateEmailTemplate(id: string, data: Partial<EmailTemplate>): Promise<EmailTemplate | undefined> {
+    const [template] = await db.update(emailTemplates).set({ ...data, updatedAt: new Date() }).where(eq(emailTemplates.id, id)).returning();
+    return template;
   }
 }
 

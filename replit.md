@@ -146,6 +146,15 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
     - Logo upload (Professional+ tier, server-enforced via requireTier middleware)
     - Invite link management: view, copy, and regenerate invite links
     - Sidebar link visible only for admin/super_admin with an organization
+17. **Email Template Management** (Super Admin): "Emails" tab in admin dashboard
+    - View all 5 transactional email templates (welcome, password_reset, donation_receipt, join_request_notification, join_request_decision)
+    - Edit subject, heading, body HTML, button text, button color, active toggle
+    - Live preview mode renders the template with the email wrapper
+    - Send test email to the current admin's email address
+    - Templates use `{{variableName}}` placeholders (e.g., `{{firstName}}`, `{{APP_NAME}}`, `{{orgName}}`)
+    - `server/email.ts` loads templates from DB with hardcoded fallback if template missing/inactive
+    - `email_templates` table stores templates; `buildEmailHtml()` is the shared wrapper function
+    - API: `GET /api/admin/email-templates`, `PATCH /api/admin/email-templates/:id`, `POST /api/admin/email-templates/:id/test`
 11. **Enterprise Dashboard**: Rollup analytics across all child chapters with aggregate stats
 14. **Organization Gating**: Invite-based membership system
     - Organizations have unique invite codes; share via `/register?invite=CODE`
