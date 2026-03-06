@@ -13,6 +13,7 @@ function hashToken(token: string): string {
 }
 import connectPg from "connect-pg-simple";
 import { pool } from "./db";
+import { authRateLimiter, passwordResetRateLimiter, registrationRateLimiter } from "./rate-limit";
 
 const scryptAsync = promisify(scrypt);
 
@@ -83,7 +84,7 @@ export function setupAuth(app: Express) {
     }
   });
 
-  app.post("/api/auth/register", async (req, res, next) => {
+  app.post("/api/auth/register", registrationRateLimiter, async (req, res, next) => {
     try {
       const { username, password, email, firstName, lastName, organizationId, status } = req.body;
       const existingUser = await storage.getUserByUsername(username);
@@ -116,7 +117,7 @@ export function setupAuth(app: Express) {
     }
   });
 
-  app.post("/api/auth/login", (req, res, next) => {
+  app.post("/api/auth/login", authRateLimiter, (req, res, next) => {
     passport.authenticate("local", (err: any, user: Express.User | false, info: any) => {
       if (err) return next(err);
       if (!user) return res.status(401).json({ message: info?.message || "Invalid credentials" });
@@ -135,7 +136,7 @@ export function setupAuth(app: Express) {
     });
   });
 
-  app.post("/api/auth/forgot-password", async (req, res) => {
+  app.post("/api/auth/forgot-password", passwordResetRateLimiter, async (req, res) => {
     try {
       const { email } = req.body;
       if (!email) return res.status(400).json({ message: "Email is required" });
@@ -158,7 +159,7 @@ export function setupAuth(app: Express) {
     }
   });
 
-  app.post("/api/auth/reset-password", async (req, res) => {
+  app.post("/api/auth/reset-password", authRateLimiter, async (req, res) => {
     try {
       const { token, password } = req.body;
       if (!token || !password) {

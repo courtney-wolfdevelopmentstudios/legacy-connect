@@ -44,6 +44,7 @@ server/
   storage.ts           - Data access layer
   resend.ts            - Resend email client (Replit integration)
   email.ts             - Email service (welcome, password reset, donation receipt)
+  rate-limit.ts        - Rate limiting middleware (auth, API, upload limits)
 shared/
   schema.ts            - Drizzle schema definitions
 ```
@@ -101,6 +102,7 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 1. **Multi-tenant**: Organizations with custom branding; admin can update chapter name and upload logo via sidebar header (Professional+ tier)
 2. **Auth**: Session-based login/register with password reset flow (forgot-password → email → reset-password)
 12. **Transactional Emails** (Resend): Welcome email on registration, password reset emails, donation receipt emails (tax-deductible notice)
+13. **Rate Limiting**: IP-based and user-based rate limiting on all API endpoints; stricter limits on auth endpoints (10 login/15min, 5 register/hr, 5 password-reset/15min); general API limit (100 req/min per user); upload limit (20/15min per user); returns 429 with Retry-After header
 3. **Threads Feed**: Social wall with topics, likes, comments; image attachments (up to 4 per post, uploaded to /uploads/posts/); emoji picker for post composition; org admins can bulk-delete all posts (clean slate)
 4. **Member Directory**: Search, filter by status, grid/list view; segmented into Collegiate Members & Alumni Professionals sections; leadership grouping based on title + admin role; alumni leadership titles prefixed with "Past"
 5. **Events**: Create events, RSVP, virtual meeting support; org admins can bulk-delete all events (Professional+ tier)

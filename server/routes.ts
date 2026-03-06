@@ -9,6 +9,7 @@ import { setupAuth } from "./auth";
 import { seedDatabase } from "./seed";
 import { z } from "zod";
 import { sendDonationReceiptEmail } from "./email";
+import { apiRateLimiter, uploadRateLimiter } from "./rate-limit";
 
 const avatarDir = path.join(process.cwd(), "uploads", "avatars");
 const logoDir = path.join(process.cwd(), "uploads", "logos");
@@ -118,12 +119,13 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  app.use("/api", apiRateLimiter);
+
   setupAuth(app);
   await seedDatabase();
-
   app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
-  app.post("/api/users/avatar", requireAuth, avatarUpload.single("avatar"), async (req, res) => {
+  app.post("/api/users/avatar", requireAuth, uploadRateLimiter, avatarUpload.single("avatar"), async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "No valid image file provided. Accepted formats: JPEG, PNG, WebP, GIF (max 5MB)" });
     }
@@ -137,7 +139,7 @@ export async function registerRoutes(
     res.json({ avatar: avatarUrl });
   });
 
-  app.post("/api/users/resume", requireAuth, resumeUpload.single("resume"), async (req, res) => {
+  app.post("/api/users/resume", requireAuth, uploadRateLimiter, resumeUpload.single("resume"), async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ message: "Please upload a PDF file" });
     }
@@ -207,7 +209,7 @@ export async function registerRoutes(
     res.json(org);
   });
 
-  app.post("/api/organizations/:id/logo", requireAuth, requireTier("professional"), logoUpload.single("logo"), async (req, res) => {
+  app.post("/api/organizations/:id/logo", requireAuth, uploadRateLimiter, requireTier("professional"), logoUpload.single("logo"), async (req, res) => {
     const user = req.user!;
     if (user.role !== "admin" && user.role !== "super_admin") {
       return res.status(403).json({ message: "Only organization admins can update the logo" });
@@ -280,7 +282,7 @@ export async function registerRoutes(
     res.json(postsData);
   });
 
-  app.post("/api/posts/images", requireAuth, postImageUpload.array("images", 4), async (req, res) => {
+  app.post("/api/posts/images", requireAuth, uploadRateLimiter, postImageUpload.array("images", 4), async (req, res) => {
     const files = req.files as Express.Multer.File[];
     if (!files || files.length === 0) return res.status(400).json({ message: "No images uploaded" });
     const urls = files.map(f => `/uploads/posts/${f.filename}`);
