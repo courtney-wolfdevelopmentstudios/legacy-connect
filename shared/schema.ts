@@ -20,6 +20,7 @@ export const organizations = pgTable("organizations", {
   fiscalYearEnd: text("fiscal_year_end").default("06-30"),
   parentOrganizationId: varchar("parent_organization_id"),
   inviteCode: text("invite_code").unique(),
+  billingInterval: text("billing_interval").notNull().default("monthly"),
   stripeConnectAccountId: text("stripe_connect_account_id"),
 });
 

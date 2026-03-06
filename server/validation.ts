@@ -131,6 +131,7 @@ export const adminStatusSchema = z.object({
 
 export const adminTierSchema = z.object({
   tier: z.enum(["basic", "professional", "enterprise"], { message: "Invalid tier" }),
+  billingInterval: z.enum(["monthly", "annual"], { message: "Invalid billing interval" }).optional(),
 });
 
 export const joinRequestActionSchema = z.object({

@@ -928,8 +928,10 @@ export async function registerRoutes(
   app.patch("/api/admin/organizations/:id/tier", requireAuth, requireSuperAdmin, async (req, res) => {
     const validation = validateBody(adminTierSchema, req.body);
     if (!validation.success) return res.status(400).json({ message: validation.error });
-    const { tier } = validation.data;
-    const updated = await storage.updateOrganization(req.params.id, { tier });
+    const { tier, billingInterval } = validation.data;
+    const updateData: Record<string, string> = { tier };
+    if (billingInterval) updateData.billingInterval = billingInterval;
+    const updated = await storage.updateOrganization(req.params.id, updateData);
     if (!updated) return res.status(404).json({ message: "Organization not found" });
     res.json(updated);
   });

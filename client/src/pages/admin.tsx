@@ -231,15 +231,15 @@ export default function AdminPage() {
   });
 
   const updateOrgTier = useMutation({
-    mutationFn: ({ id, tier }: { id: string; tier: string }) =>
-      apiRequest("PATCH", `/api/admin/organizations/${id}/tier`, { tier }),
+    mutationFn: ({ id, tier, billingInterval }: { id: string; tier?: string; billingInterval?: string }) =>
+      apiRequest("PATCH", `/api/admin/organizations/${id}/tier`, { tier, billingInterval }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/analytics"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/organizations"] });
       queryClient.invalidateQueries({ queryKey: ["/api/organizations"] });
-      toast({ title: "Tier updated successfully" });
+      toast({ title: "Updated successfully" });
     },
-    onError: () => toast({ title: "Failed to update tier", variant: "destructive" }),
+    onError: () => toast({ title: "Failed to update", variant: "destructive" }),
   });
 
   const updateOrgParent = useMutation({
@@ -896,6 +896,21 @@ export default function AdminPage() {
                                 <SelectItem value="basic">Basic</SelectItem>
                                 <SelectItem value="professional">Professional</SelectItem>
                                 <SelectItem value="enterprise">Enterprise</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">Billing:</span>
+                            <Select
+                              value={fullOrg?.billingInterval || "monthly"}
+                              onValueChange={(billingInterval) => updateOrgTier.mutate({ id: org.id, tier: org.tier, billingInterval })}
+                            >
+                              <SelectTrigger className="w-[120px] h-8 text-xs" data-testid={`select-billing-${org.id}`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="monthly">Monthly</SelectItem>
+                                <SelectItem value="annual">Annual (25% off)</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>

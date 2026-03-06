@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Users, Calendar, Heart, MessageSquare, Shield, Zap, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,17 +19,17 @@ const features = [
   {
     icon: Calendar,
     title: "Event Calendar",
-    description: "Interactive event management with built-in RSVP tracking and virtual meeting support.",
+    description: "Create and manage events with RSVP tracking, perfect for reunions and networking mixers.",
   },
   {
     icon: Heart,
-    title: "Automated Giving",
-    description: "High-conversion donation pages with recurring giving support for sustainable fundraising.",
+    title: "Giving Portal",
+    description: "Integrated fundraising tools with Stripe to drive alumni donations and chapter growth.",
   },
   {
     icon: Shield,
-    title: "White-Label Ready",
-    description: "Custom branding, colors, and logos so the platform feels natively yours.",
+    title: "Admin Dashboard",
+    description: "Full admin controls for managing members, tiers, analytics, and multi-chapter oversight.",
   },
   {
     icon: Zap,
@@ -37,27 +38,27 @@ const features = [
   },
 ];
 
+const monthlyPrices = { basic: 49, professional: 149, enterprise: 399 };
+const ANNUAL_DISCOUNT = 0.25;
+
 const tiers = [
   {
     name: "Basic",
-    price: "$49",
-    period: "/month",
+    key: "basic" as const,
     ideal: "Local Chapters",
     features: ["Member Directory", "Direct Messaging", "Threads Feed", "Basic Analytics"],
     highlighted: false,
   },
   {
     name: "Professional",
-    price: "$149",
-    period: "/month",
+    key: "professional" as const,
     ideal: "Growing Alumni Bases",
     features: ["Everything in Basic", "Giving Page", "Donation Analytics", "Event Calendar", "Custom Branding"],
     highlighted: true,
   },
   {
     name: "Enterprise",
-    price: "$399",
-    period: "/month",
+    key: "enterprise" as const,
     ideal: "National Organizations",
     features: ["Everything in Pro", "Custom Domain", "API Access", "Multi-Chapter Rollups", "Priority Support"],
     highlighted: false,
@@ -65,6 +66,24 @@ const tiers = [
 ];
 
 export default function LandingPage() {
+  const [isAnnual, setIsAnnual] = useState(false);
+
+  const getPrice = (tierKey: "basic" | "professional" | "enterprise") => {
+    const monthly = monthlyPrices[tierKey];
+    if (isAnnual) {
+      const annualMonthly = Math.round(monthly * (1 - ANNUAL_DISCOUNT));
+      return `$${annualMonthly}`;
+    }
+    return `$${monthly}`;
+  };
+
+  const getPeriod = () => isAnnual ? "/mo" : "/month";
+
+  const getAnnualTotal = (tierKey: "basic" | "professional" | "enterprise") => {
+    const monthly = monthlyPrices[tierKey];
+    return Math.round(monthly * (1 - ANNUAL_DISCOUNT)) * 12;
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <nav className="border-b bg-background/80 backdrop-blur-sm sticky top-0 z-50">
@@ -151,6 +170,27 @@ export default function LandingPage() {
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
               Choose the plan that fits your organization's size and needs.
             </p>
+            <div className="flex items-center justify-center gap-3 mt-6" data-testid="billing-toggle">
+              <span className={`text-sm font-medium ${!isAnnual ? "text-foreground" : "text-muted-foreground"}`} data-testid="text-monthly-label">Monthly</span>
+              <button
+                onClick={() => setIsAnnual(!isAnnual)}
+                className={`relative inline-flex h-7 w-14 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isAnnual ? "bg-primary" : "bg-muted"}`}
+                data-testid="toggle-billing-interval"
+                aria-label="Toggle annual billing"
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${isAnnual ? "translate-x-8" : "translate-x-1"}`}
+                />
+              </button>
+              <span className={`text-sm font-medium ${isAnnual ? "text-foreground" : "text-muted-foreground"}`} data-testid="text-annual-label">
+                Annual
+              </span>
+              {isAnnual && (
+                <Badge variant="secondary" className="text-xs bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" data-testid="badge-annual-discount">
+                  Save 25%
+                </Badge>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {tiers.map((tier) => (
@@ -167,8 +207,18 @@ export default function LandingPage() {
                   <h3 className="font-semibold text-lg mb-1" data-testid={`text-tier-${tier.name.toLowerCase()}`}>{tier.name}</h3>
                   <p className="text-sm text-muted-foreground mb-4">Ideal for {tier.ideal}</p>
                   <div className="mb-6">
-                    <span className="text-4xl font-bold">{tier.price}</span>
-                    <span className="text-muted-foreground">{tier.period}</span>
+                    <span className="text-4xl font-bold" data-testid={`text-price-${tier.key}`}>{getPrice(tier.key)}</span>
+                    <span className="text-muted-foreground">{getPeriod()}</span>
+                    {isAnnual && (
+                      <div className="mt-1">
+                        <span className="text-xs text-muted-foreground line-through mr-2" data-testid={`text-original-price-${tier.key}`}>
+                          ${monthlyPrices[tier.key]}/mo
+                        </span>
+                        <span className="text-xs text-muted-foreground" data-testid={`text-annual-total-${tier.key}`}>
+                          ${getAnnualTotal(tier.key).toLocaleString()}/year
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <ul className="space-y-3 mb-6">
                     {tier.features.map((f) => (
@@ -178,8 +228,8 @@ export default function LandingPage() {
                       </li>
                     ))}
                   </ul>
-                  <Link href="/register">
-                    <Button className="w-full" variant={tier.highlighted ? "default" : "outline"}>
+                  <Link href={`/register?plan=${tier.key}&billing=${isAnnual ? "annual" : "monthly"}`}>
+                    <Button className="w-full" variant={tier.highlighted ? "default" : "outline"} data-testid={`button-get-started-${tier.key}`}>
                       Get Started
                     </Button>
                   </Link>
