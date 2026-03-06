@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { eq, and, or, desc, asc } from "drizzle-orm";
 import {
-  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests, supportTickets,
+  users, organizations, posts, comments, events, messages, donations, userOrganizations, joinRequests, supportTickets, userActivityLogs,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type Post, type InsertPost,
@@ -12,6 +12,7 @@ import {
   type UserOrganization, type InsertUserOrganization,
   type JoinRequest, type InsertJoinRequest,
   type SupportTicket, type InsertSupportTicket,
+  type UserActivityLog, type InsertUserActivityLog,
 } from "@shared/schema";
 import { sql } from "drizzle-orm";
 
@@ -72,6 +73,9 @@ export interface IStorage {
   getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined>;
   getJoinRequest(id: string): Promise<JoinRequest | undefined>;
   updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined>;
+
+  logActivity(data: InsertUserActivityLog): Promise<UserActivityLog>;
+  getActivityLogsSince(since: Date): Promise<UserActivityLog[]>;
 
   createSupportTicket(data: InsertSupportTicket): Promise<SupportTicket>;
   getSupportTicketsBySubmitter(userId: string): Promise<SupportTicket[]>;
@@ -396,6 +400,16 @@ export class DatabaseStorage implements IStorage {
   async updateSupportTicket(id: string, data: Partial<SupportTicket>): Promise<SupportTicket | undefined> {
     const [ticket] = await db.update(supportTickets).set({ ...data, updatedAt: new Date() }).where(eq(supportTickets.id, id)).returning();
     return ticket;
+  }
+
+  async logActivity(data: InsertUserActivityLog): Promise<UserActivityLog> {
+    const [log] = await db.insert(userActivityLogs).values(data).returning();
+    return log;
+  }
+
+  async getActivityLogsSince(since: Date): Promise<UserActivityLog[]> {
+    const { gte } = await import("drizzle-orm");
+    return db.select().from(userActivityLogs).where(gte(userActivityLogs.createdAt, since)).orderBy(desc(userActivityLogs.createdAt));
   }
 }
 

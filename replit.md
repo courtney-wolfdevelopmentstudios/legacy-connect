@@ -68,6 +68,7 @@ shared/
 - **userOrganizations** - Join table for enterprise multi-chapter memberships (userId, organizationId, role)
 - **joinRequests** - Membership requests: userId, organizationId, status (pending/approved/rejected), requestedAt, reviewedAt, reviewedBy
 - **supportTickets** - Tech support tickets: submitterId, organizationId, subject, description, category, priority, status, adminNotes, createdAt, updatedAt, resolvedAt
+- **userActivityLogs** - Login/activity tracking: userId, activityType (login), createdAt; indexed on user_id and created_at
 
 ## Access Levels (Role System)
 
@@ -128,6 +129,11 @@ Three pricing tiers with server-enforced feature gating via `requireTier()` midd
 9. **Dark Mode**: Full theme toggle support
 10. **Super Admin Dashboard**: Platform-wide oversight for users with `super_admin` role
     - **Analytics tab**: Global stats (users, orgs, posts, donations, events, revenue) + per-org breakdown with tier badges
+      - **Platform Activity**: Daily login chart (30d bar graph), active user counts (today/7d/30d), total logins, avg logins/user
+      - **User Locations**: Horizontal bar breakdown of user locations with counts and percentages
+      - **Donation Trends**: Monthly donation bar chart (12 months), avg donation amount, recurring count
+      - **Organization Engagement**: Orgs ranked by recent activity (posts+events+donations in 30d), login counts per org
+      - **Organization Breakdown**: Detailed per-org cards with members, alumni, posts, events, donations, revenue, logins (30d), recent actions, and location badges
     - **Users tab**: Search/filter users; change role (Contributor/Admin/Super Admin), status, or organization; delete users with confirmation dialog; manage chapter memberships
     - **Organizations tab**: Overview of each org with member/post/event/donation counts, revenue; tier change dropdown; parent org assignment
     - Access control: sidebar link + `/admin` route only visible to `super_admin` role; API routes protected by `requireSuperAdmin` middleware; admin query cache cleared on logout

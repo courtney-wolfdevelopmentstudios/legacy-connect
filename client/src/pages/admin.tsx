@@ -15,7 +15,8 @@ import {
   Users, Building2, BarChart3, DollarSign, Newspaper,
   Calendar, TrendingUp, Search, Trash2, Shield,
   GraduationCap, UserCheck, AlertTriangle, Crown, Sparkles,
-  Plus, X as XIcon, Link2, Check, XCircle, Copy, RefreshCw, Clock, UserPlus
+  Plus, X as XIcon, Link2, Check, XCircle, Copy, RefreshCw, Clock, UserPlus,
+  MapPin, Activity, Zap
 } from "lucide-react";
 import type { Organization, User, UserOrganization } from "@shared/schema";
 
@@ -33,6 +34,21 @@ interface Analytics {
     alumniCount: number;
     studentCount: number;
   };
+  activityStats: {
+    totalLogins30d: number;
+    avgLoginsPerUser30d: number;
+    activeUsersToday: number;
+    activeUsers7d: number;
+    activeUsers30d: number;
+    dailyLogins: { date: string; count: number }[];
+  };
+  locationStats: {
+    usersByLocation: { location: string; count: number }[];
+  };
+  donationStats: {
+    monthlyDonations: { month: string; count: number; total: number }[];
+    avgDonationAmount: number;
+  };
   orgStats: {
     id: string;
     name: string;
@@ -47,6 +63,10 @@ interface Analytics {
     eventCount: number;
     donationCount: number;
     totalRevenue: number;
+    recentActivityCount: number;
+    loginsLast30d: number;
+    avgDonation: number;
+    locations: { location: string; count: number }[];
   }[];
 }
 
@@ -345,6 +365,194 @@ export default function AdminPage() {
             <StatCard title="Students" value={t?.studentCount || 0} icon={GraduationCap} />
           </div>
 
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Activity className="w-4 h-4" />
+                  Platform Activity
+                  <Badge variant="secondary" className="ml-auto text-[10px]">30 days</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <p className="text-lg font-bold" data-testid="stat-active-today">{analytics?.activityStats.activeUsersToday || 0}</p>
+                    <p className="text-[10px] text-muted-foreground">Active Today</p>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <p className="text-lg font-bold" data-testid="stat-active-7d">{analytics?.activityStats.activeUsers7d || 0}</p>
+                    <p className="text-[10px] text-muted-foreground">Active 7d</p>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <p className="text-lg font-bold" data-testid="stat-active-30d">{analytics?.activityStats.activeUsers30d || 0}</p>
+                    <p className="text-[10px] text-muted-foreground">Active 30d</p>
+                  </div>
+                </div>
+                <div className="space-y-1 mb-2">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>{analytics?.activityStats.totalLogins30d || 0} total logins</span>
+                    <span>{analytics?.activityStats.avgLoginsPerUser30d || 0} avg/user</span>
+                  </div>
+                </div>
+                <div className="flex items-end gap-[2px] h-20" data-testid="chart-daily-logins">
+                  {(analytics?.activityStats.dailyLogins || []).map((day, i) => {
+                    const maxCount = Math.max(...(analytics?.activityStats.dailyLogins.map(d => d.count) || [1]), 1);
+                    const height = day.count > 0 ? Math.max((day.count / maxCount) * 100, 8) : 4;
+                    return (
+                      <div
+                        key={i}
+                        className="flex-1 rounded-t transition-all hover:opacity-80 group relative"
+                        style={{
+                          height: `${height}%`,
+                          backgroundColor: day.count > 0 ? "hsl(var(--primary))" : "hsl(var(--muted))",
+                          opacity: day.count > 0 ? 0.4 + (day.count / maxCount) * 0.6 : 0.3,
+                        }}
+                        title={`${day.date}: ${day.count} logins`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
+                  <span>30d ago</span>
+                  <span>Today</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <MapPin className="w-4 h-4" />
+                  User Locations
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {analytics?.locationStats.usersByLocation.length ? (
+                  <div className="space-y-2">
+                    {analytics.locationStats.usersByLocation.slice(0, 8).map((loc, i) => {
+                      const maxCount = analytics.locationStats.usersByLocation[0]?.count || 1;
+                      const pct = (loc.count / (t?.users || 1)) * 100;
+                      return (
+                        <div key={i} className="space-y-1">
+                          <div className="flex justify-between text-sm">
+                            <span className="font-medium truncate" data-testid={`text-location-${i}`}>{loc.location}</span>
+                            <span className="text-muted-foreground text-xs flex-shrink-0 ml-2">{loc.count} ({pct.toFixed(0)}%)</span>
+                          </div>
+                          <div className="h-2 bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary rounded-full transition-all"
+                              style={{ width: `${(loc.count / maxCount) * 100}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {analytics.locationStats.usersByLocation.length === 0 && (
+                      <p className="text-sm text-muted-foreground text-center py-4">No location data available</p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground text-center py-8">No location data available</p>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <DollarSign className="w-4 h-4" />
+                  Donation Trends
+                  <Badge variant="secondary" className="ml-auto text-[10px]">12 months</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <p className="text-lg font-bold" data-testid="stat-avg-donation">${((analytics?.donationStats.avgDonationAmount || 0) / 100).toFixed(0)}</p>
+                    <p className="text-[10px] text-muted-foreground">Avg Donation</p>
+                  </div>
+                  <div className="text-center p-2 rounded-lg bg-muted/50">
+                    <p className="text-lg font-bold" data-testid="stat-recurring-count">{t?.recurringDonations || 0}</p>
+                    <p className="text-[10px] text-muted-foreground">Recurring</p>
+                  </div>
+                </div>
+                <div className="flex items-end gap-[3px] h-20" data-testid="chart-monthly-donations">
+                  {(analytics?.donationStats.monthlyDonations || []).map((m, i) => {
+                    const maxTotal = Math.max(...(analytics?.donationStats.monthlyDonations.map(d => d.total) || [1]), 1);
+                    const height = m.total > 0 ? Math.max((m.total / maxTotal) * 100, 8) : 4;
+                    const monthLabel = new Date(m.month + "-01").toLocaleDateString("en-US", { month: "short" });
+                    return (
+                      <div
+                        key={i}
+                        className="flex-1 rounded-t transition-all hover:opacity-80"
+                        style={{
+                          height: `${height}%`,
+                          backgroundColor: m.total > 0 ? "hsl(var(--chart-2, 142 71% 45%))" : "hsl(var(--muted))",
+                          opacity: m.total > 0 ? 0.5 + (m.total / maxTotal) * 0.5 : 0.3,
+                        }}
+                        title={`${monthLabel}: ${m.count} donations, $${(m.total / 100).toLocaleString()}`}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex justify-between text-[10px] text-muted-foreground mt-1">
+                  <span>{analytics?.donationStats.monthlyDonations[0]?.month ? new Date(analytics.donationStats.monthlyDonations[0].month + "-01").toLocaleDateString("en-US", { month: "short", year: "2-digit" }) : ""}</span>
+                  <span>Now</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Zap className="w-4 h-4" />
+                  Organization Engagement
+                  <Badge variant="secondary" className="ml-auto text-[10px]">30 days</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {[...(analytics?.orgStats || [])]
+                    .sort((a, b) => b.recentActivityCount - a.recentActivityCount)
+                    .map((org) => {
+                      const maxActivity = Math.max(...(analytics?.orgStats.map(o => o.recentActivityCount) || [1]), 1);
+                      return (
+                        <div key={org.id} className="space-y-1" data-testid={`engagement-org-${org.id}`}>
+                          <div className="flex justify-between items-center">
+                            <div className="flex items-center gap-2 min-w-0">
+                              {org.logo ? (
+                                <img src={org.logo} alt={org.name} className="w-5 h-5 rounded object-cover flex-shrink-0" />
+                              ) : (
+                                <div className="w-5 h-5 rounded bg-primary/10 flex items-center justify-center flex-shrink-0">
+                                  <Building2 className="w-3 h-3 text-primary" />
+                                </div>
+                              )}
+                              <span className="text-sm font-medium truncate">{org.name}</span>
+                            </div>
+                            <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                              <span className="text-xs text-muted-foreground">{org.recentActivityCount} actions</span>
+                              <span className="text-xs text-muted-foreground">·</span>
+                              <span className="text-xs text-muted-foreground">{org.loginsLast30d} logins</span>
+                            </div>
+                          </div>
+                          <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary rounded-full transition-all"
+                              style={{ width: `${maxActivity > 0 ? (org.recentActivityCount / maxActivity) * 100 : 0}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  {(!analytics?.orgStats || analytics.orgStats.length === 0) && (
+                    <p className="text-sm text-muted-foreground text-center py-4">No organizations yet</p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -355,7 +563,7 @@ export default function AdminPage() {
             <CardContent>
               <div className="space-y-3">
                 {analytics?.orgStats.map((org) => (
-                  <div key={org.id} className="flex items-center gap-4 p-3 rounded-lg border" data-testid={`org-stat-${org.id}`}>
+                  <div key={org.id} className="flex items-start gap-4 p-3 rounded-lg border" data-testid={`org-stat-${org.id}`}>
                     <div className="flex-shrink-0">
                       {org.logo ? (
                         <img src={org.logo} alt={org.name} className="w-10 h-10 rounded-md object-cover" />
@@ -366,7 +574,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium truncate">{org.name}</p>
                         <Badge variant={org.isActive ? "default" : "secondary"}>{org.isActive ? "Active" : "Inactive"}</Badge>
                         <Badge variant={getTierBadgeVariant(org.tier)}>
@@ -382,7 +590,19 @@ export default function AdminPage() {
                         <span>{org.eventCount} events</span>
                         <span>{org.donationCount} donations</span>
                         <span>${(org.totalRevenue / 100).toLocaleString()} raised</span>
+                        <span>{org.loginsLast30d} logins (30d)</span>
+                        <span>{org.recentActivityCount} recent actions</span>
                       </div>
+                      {org.locations.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-2">
+                          {org.locations.slice(0, 4).map((loc, i) => (
+                            <Badge key={i} variant="outline" className="text-[10px] px-1.5 py-0">
+                              <MapPin className="w-2.5 h-2.5 mr-0.5" />
+                              {loc.location} ({loc.count})
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

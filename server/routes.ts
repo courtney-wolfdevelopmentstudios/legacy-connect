@@ -711,12 +711,18 @@ export async function registerRoutes(
   };
 
   app.get("/api/admin/analytics", requireAuth, requireSuperAdmin, async (_req, res) => {
-    const [allUsers, allOrgs, allPosts, allDonations, allEvents] = await Promise.all([
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const [allUsers, allOrgs, allPosts, allDonations, allEvents, activityLogs] = await Promise.all([
       storage.getAllUsers(),
       storage.getAllOrganizations(),
       storage.getAllPosts(),
       storage.getAllDonations(),
       storage.getAllEvents(),
+      storage.getActivityLogsSince(thirtyDaysAgo),
     ]);
 
     const totalRevenue = allDonations.reduce((sum, d) => sum + d.amount, 0);
@@ -724,12 +730,73 @@ export async function registerRoutes(
     const alumniCount = allUsers.filter(u => u.status === "alumni").length;
     const studentCount = allUsers.filter(u => u.status === "student").length;
 
+    const loginLogs = activityLogs.filter(l => l.activityType === "login");
+    const uniqueLoggedInUsers30d = new Set(loginLogs.map(l => l.userId)).size;
+    const uniqueLoggedInUsers7d = new Set(loginLogs.filter(l => l.createdAt >= sevenDaysAgo).map(l => l.userId)).size;
+    const uniqueLoggedInUsersToday = new Set(loginLogs.filter(l => l.createdAt >= todayStart).map(l => l.userId)).size;
+
+    const dailyLogins: { date: string; count: number }[] = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+      const dateStr = d.toISOString().split("T")[0];
+      const count = loginLogs.filter(l => l.createdAt.toISOString().split("T")[0] === dateStr).length;
+      dailyLogins.push({ date: dateStr, count });
+    }
+
+    const locationCounts: Record<string, number> = {};
+    allUsers.forEach(u => {
+      if (u.location) {
+        locationCounts[u.location] = (locationCounts[u.location] || 0) + 1;
+      }
+    });
+    const usersByLocation = Object.entries(locationCounts)
+      .map(([location, count]) => ({ location, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const monthlyDonations: { month: string; count: number; total: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const monthDonations = allDonations.filter(don => {
+        const donDate = new Date(don.createdAt);
+        return donDate.getFullYear() === d.getFullYear() && donDate.getMonth() === d.getMonth();
+      });
+      monthlyDonations.push({
+        month: monthStr,
+        count: monthDonations.length,
+        total: monthDonations.reduce((s, don) => s + don.amount, 0),
+      });
+    }
+
+    const avgDonationAmount = allDonations.length > 0
+      ? Math.round(totalRevenue / allDonations.length)
+      : 0;
+
     const orgStats = allOrgs.map(org => {
       const orgUsers = allUsers.filter(u => u.organizationId === org.id);
       const orgPosts = allPosts.filter(p => p.organizationId === org.id);
       const orgDonations = allDonations.filter(d => d.organizationId === org.id);
       const orgEvents = allEvents.filter(e => e.organizationId === org.id);
       const orgRevenue = orgDonations.reduce((sum, d) => sum + d.amount, 0);
+
+      const recentPosts = orgPosts.filter(p => p.createdAt >= thirtyDaysAgo).length;
+      const recentEvents = orgEvents.filter(e => e.createdAt >= thirtyDaysAgo).length;
+      const recentDonations = orgDonations.filter(d => d.createdAt >= thirtyDaysAgo).length;
+      const recentActivityCount = recentPosts + recentEvents + recentDonations;
+
+      const orgUserIds = new Set(orgUsers.map(u => u.id));
+      const orgLogins30d = loginLogs.filter(l => orgUserIds.has(l.userId)).length;
+
+      const orgLocationCounts: Record<string, number> = {};
+      orgUsers.forEach(u => {
+        if (u.location) {
+          orgLocationCounts[u.location] = (orgLocationCounts[u.location] || 0) + 1;
+        }
+      });
+      const orgLocations = Object.entries(orgLocationCounts)
+        .map(([location, count]) => ({ location, count }))
+        .sort((a, b) => b.count - a.count);
+
       return {
         id: org.id,
         name: org.name,
@@ -744,6 +811,10 @@ export async function registerRoutes(
         eventCount: orgEvents.length,
         donationCount: orgDonations.length,
         totalRevenue: orgRevenue,
+        recentActivityCount,
+        loginsLast30d: orgLogins30d,
+        avgDonation: orgDonations.length > 0 ? Math.round(orgRevenue / orgDonations.length) : 0,
+        locations: orgLocations,
       };
     });
 
@@ -758,6 +829,21 @@ export async function registerRoutes(
         recurringDonations,
         alumniCount,
         studentCount,
+      },
+      activityStats: {
+        totalLogins30d: loginLogs.length,
+        avgLoginsPerUser30d: uniqueLoggedInUsers30d > 0 ? +(loginLogs.length / uniqueLoggedInUsers30d).toFixed(1) : 0,
+        activeUsersToday: uniqueLoggedInUsersToday,
+        activeUsers7d: uniqueLoggedInUsers7d,
+        activeUsers30d: uniqueLoggedInUsers30d,
+        dailyLogins,
+      },
+      locationStats: {
+        usersByLocation,
+      },
+      donationStats: {
+        monthlyDonations,
+        avgDonationAmount,
       },
       orgStats,
     });

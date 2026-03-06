@@ -168,6 +168,7 @@ export function setupAuth(app: Express) {
       if (!user) return res.status(401).json({ message: info?.message || "Invalid credentials" });
       req.login(user, (err) => {
         if (err) return next(err);
+        storage.logActivity({ userId: user.id, activityType: "login" }).catch(() => {});
         const { password: _, ...safeUser } = user;
         return res.json(safeUser);
       });
