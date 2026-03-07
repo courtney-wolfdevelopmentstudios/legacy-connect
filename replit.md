@@ -13,7 +13,7 @@ I prefer iterative development with a focus on clear, maintainable code. Please 
 -   **Styling**: Tailwind CSS, shadcn/ui
 -   **Routing**: wouter
 -   **Data Fetching**: TanStack Query
--   **UI/UX**: Features dark/light theme toggle, a navigation sidebar with tier-based gating, and custom branding options (logo, colors) for Professional+ tiers.
+-   **UI/UX**: Features dark/light theme toggle, a navigation sidebar with tier-based gating, and custom branding options (logo, colors) for Professional+ tiers. Branding colors dynamically override CSS custom properties (--primary, --sidebar-primary, --accent, etc.) via a BrandingProvider component. Organizations can toggle between stock (default) and custom colors.
 
 **Backend**:
 -   **Framework**: Express.js with TypeScript

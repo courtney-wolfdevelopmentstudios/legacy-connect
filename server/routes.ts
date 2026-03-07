@@ -170,7 +170,7 @@ export async function registerRoutes(
     const validation = validateBody(updateOrgSchema, req.body);
     if (!validation.success) return res.status(400).json({ message: validation.error });
     const allowed = { ...validation.data };
-    if (allowed.primaryColor || allowed.secondaryColor) {
+    if (allowed.primaryColor || allowed.secondaryColor || allowed.useStockColors !== undefined) {
       const org = await storage.getOrganization(req.params.id);
       if (!org) return res.status(404).json({ message: "Organization not found" });
       const tierOrder = ["basic", "professional", "enterprise"];

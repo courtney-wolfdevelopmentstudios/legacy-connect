@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeProvider, useTheme } from "@/components/theme-provider";
+import { BrandingProvider } from "@/components/branding-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Moon, Sun } from "lucide-react";
@@ -40,6 +41,7 @@ function ThemeToggle() {
 function AuthenticatedLayout() {
   const { user } = useAuth();
   return (
+    <BrandingProvider>
     <SidebarProvider>
       <div className="flex h-screen w-full">
         <AppSidebar />
@@ -81,6 +83,7 @@ function AuthenticatedLayout() {
         </div>
       </div>
     </SidebarProvider>
+    </BrandingProvider>
   );
 }
 

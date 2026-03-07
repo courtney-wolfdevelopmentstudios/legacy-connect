@@ -13,9 +13,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { Switch as ToggleSwitch } from "@/components/ui/switch";
 import {
   Settings, Upload, Building2, Palette, Users, Copy, Check, Link2,
-  RefreshCw, Crown, Sparkles, Lock, MapPin
+  RefreshCw, Crown, Sparkles, Lock, MapPin, RotateCcw
 } from "lucide-react";
 import type { Organization } from "@shared/schema";
 
@@ -31,6 +32,7 @@ export default function OrgSettingsPage() {
   const [address, setAddress] = useState("");
   const [primaryColor, setPrimaryColor] = useState("#3B82F6");
   const [secondaryColor, setSecondaryColor] = useState("#1E40AF");
+  const [useStockColors, setUseStockColors] = useState(true);
 
   const { data: organization, isLoading } = useQuery<Organization>({
     queryKey: ["/api/organizations", user?.organizationId],
@@ -44,6 +46,7 @@ export default function OrgSettingsPage() {
       setAddress(organization.address || "");
       setPrimaryColor(organization.primaryColor || "#3B82F6");
       setSecondaryColor(organization.secondaryColor || "#1E40AF");
+      setUseStockColors(organization.useStockColors !== false);
     }
   }, [organization]);
 
@@ -98,6 +101,7 @@ export default function OrgSettingsPage() {
     if (canBrand) {
       if (primaryColor !== organization?.primaryColor) updates.primaryColor = primaryColor;
       if (secondaryColor !== organization?.secondaryColor) updates.secondaryColor = secondaryColor;
+      if (useStockColors !== (organization?.useStockColors !== false)) (updates as any).useStockColors = useStockColors;
     }
     if (Object.keys(updates).length === 0) {
       toast({ title: "No changes to save" });
@@ -253,52 +257,92 @@ export default function OrgSettingsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {canBrand ? (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="primary-color">Primary Color</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    id="primary-color"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="w-10 h-10 rounded border cursor-pointer"
-                    data-testid="input-primary-color"
-                  />
-                  <Input
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="flex-1 font-mono text-sm"
-                    data-testid="input-primary-color-text"
-                  />
+            <div className="space-y-4">
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="use-stock-colors" className="text-sm font-medium">Use stock colors</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {useStockColors ? "Using the default platform colors" : "Using your custom branding colors"}
+                  </p>
+                </div>
+                <ToggleSwitch
+                  id="use-stock-colors"
+                  checked={useStockColors}
+                  onCheckedChange={setUseStockColors}
+                  data-testid="toggle-stock-colors"
+                />
+              </div>
+
+              <div className={useStockColors ? "opacity-50 pointer-events-none" : ""}>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="primary-color">Primary Color</Label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        id="primary-color"
+                        value={primaryColor}
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        className="w-10 h-10 rounded border cursor-pointer"
+                        data-testid="input-primary-color"
+                      />
+                      <Input
+                        value={primaryColor}
+                        onChange={(e) => setPrimaryColor(e.target.value)}
+                        className="flex-1 font-mono text-sm"
+                        data-testid="input-primary-color-text"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="secondary-color">Secondary Color</Label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        id="secondary-color"
+                        value={secondaryColor}
+                        onChange={(e) => setSecondaryColor(e.target.value)}
+                        className="w-10 h-10 rounded border cursor-pointer"
+                        data-testid="input-secondary-color"
+                      />
+                      <Input
+                        value={secondaryColor}
+                        onChange={(e) => setSecondaryColor(e.target.value)}
+                        className="flex-1 font-mono text-sm"
+                        data-testid="input-secondary-color-text"
+                      />
+                    </div>
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-xs text-muted-foreground">Preview</Label>
+                    <div className="flex gap-2 mt-1">
+                      <div className="h-8 flex-1 rounded" style={{ backgroundColor: primaryColor }} />
+                      <div className="h-8 flex-1 rounded" style={{ backgroundColor: secondaryColor }} />
+                    </div>
+                  </div>
+                  {!useStockColors && (
+                    <div className="col-span-2">
+                      <p className="text-xs text-muted-foreground">
+                        These colors will be applied to buttons, sidebar accents, links, and other interactive elements across the platform for your organization's members.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="secondary-color">Secondary Color</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    id="secondary-color"
-                    value={secondaryColor}
-                    onChange={(e) => setSecondaryColor(e.target.value)}
-                    className="w-10 h-10 rounded border cursor-pointer"
-                    data-testid="input-secondary-color"
-                  />
-                  <Input
-                    value={secondaryColor}
-                    onChange={(e) => setSecondaryColor(e.target.value)}
-                    className="flex-1 font-mono text-sm"
-                    data-testid="input-secondary-color-text"
-                  />
-                </div>
-              </div>
-              <div className="col-span-2">
-                <Label className="text-xs text-muted-foreground">Preview</Label>
-                <div className="flex gap-2 mt-1">
-                  <div className="h-8 flex-1 rounded" style={{ backgroundColor: primaryColor }} />
-                  <div className="h-8 flex-1 rounded" style={{ backgroundColor: secondaryColor }} />
-                </div>
-              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs"
+                onClick={() => {
+                  setPrimaryColor("#3B82F6");
+                  setSecondaryColor("#1E40AF");
+                }}
+                disabled={useStockColors}
+                data-testid="button-reset-colors"
+              >
+                <RotateCcw className="w-3 h-3 mr-1" />
+                Reset to defaults
+              </Button>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground py-2">
@@ -371,6 +415,7 @@ export default function OrgSettingsPage() {
               setAddress(organization.address || "");
               setPrimaryColor(organization.primaryColor || "#3B82F6");
               setSecondaryColor(organization.secondaryColor || "#1E40AF");
+              setUseStockColors(organization.useStockColors !== false);
             }
           }}
           data-testid="button-reset-changes"

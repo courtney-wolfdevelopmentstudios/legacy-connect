@@ -12,6 +12,7 @@ export const organizations = pgTable("organizations", {
   logo: text("logo"),
   primaryColor: text("primary_color").default("#3B82F6"),
   secondaryColor: text("secondary_color").default("#1E40AF"),
+  useStockColors: boolean("use_stock_colors").notNull().default(true),
   tier: text("tier").notNull().default("basic"),
   isActive: boolean("is_active").notNull().default(true),
   givingGoal: integer("giving_goal").default(100000),

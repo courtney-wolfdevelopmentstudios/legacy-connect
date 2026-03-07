@@ -103,6 +103,7 @@ export const updateOrgSchema = z.object({
   address: z.string().max(500).nullable().optional(),
   primaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
   secondaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Must be a valid hex color").optional(),
+  useStockColors: z.boolean().optional(),
 }).strict();
 
 export const updateEmailTemplateSchema = z.object({
