@@ -16,11 +16,14 @@ export default function JoinRequestsPage() {
   const { data: org } = useQuery<Organization>({
     queryKey: ["/api/organizations", user?.organizationId],
     enabled: !!user?.organizationId,
+    staleTime: 0,
   });
 
   const { data: requests, isLoading } = useQuery<any[]>({
     queryKey: ["/api/organizations", user?.organizationId, "requests"],
     enabled: !!user?.organizationId,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const reviewRequest = useMutation({
@@ -70,18 +73,18 @@ export default function JoinRequestsPage() {
 
       {org && (
         <Card data-testid="invite-link-card">
-          <CardContent className="p-4">
+          <CardContent className="p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Link2 className="w-5 h-5 text-primary" />
-                <div>
+              <div className="flex items-center gap-3 min-w-0">
+                <Link2 className="w-5 h-5 text-primary shrink-0" />
+                <div className="min-w-0">
                   <p className="font-medium text-sm">Invite Link</p>
-                  <p className="text-xs text-muted-foreground font-mono">
+                  <p className="text-xs text-muted-foreground font-mono break-all">
                     {org.inviteCode ? `${window.location.origin}/register?invite=${org.inviteCode}` : "No invite code generated"}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {org.inviteCode && (
                   <Button
                     size="sm"
@@ -108,6 +111,31 @@ export default function JoinRequestsPage() {
                 </Button>
               </div>
             </div>
+            {org.inviteCode && (
+              <div className="flex items-center justify-between bg-muted/50 rounded-md px-3 py-2">
+                <div>
+                  <p className="text-xs text-muted-foreground">Invite Code</p>
+                  <p className="font-mono text-sm font-medium" data-testid="text-invite-code">{org.inviteCode}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    navigator.clipboard.writeText(org.inviteCode!);
+                    toast({ title: "Invite code copied!" });
+                  }}
+                  data-testid="button-copy-code"
+                >
+                  <Copy className="w-4 h-4 mr-1" />
+                  Copy Code
+                </Button>
+              </div>
+            )}
+            {org.inviteCode && (
+              <p className="text-xs text-muted-foreground">
+                Share the link for new user registration, or share the code for existing users to join from their feed page.
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
