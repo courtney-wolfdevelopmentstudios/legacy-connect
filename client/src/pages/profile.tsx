@@ -158,6 +158,9 @@ export default function ProfilePage() {
       setEditOpen(false);
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      if (currentUser?.organizationId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/organizations", currentUser.organizationId, "members"] });
+      }
     },
   });
 
@@ -168,6 +171,9 @@ export default function ProfilePage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
+      if (currentUser?.organizationId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/organizations", currentUser.organizationId, "members"] });
+      }
     },
   });
 
@@ -219,6 +225,9 @@ export default function ProfilePage() {
       setCropImage(null);
       queryClient.invalidateQueries({ queryKey: ["/api/users", profileId] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      if (currentUser?.organizationId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/organizations", currentUser.organizationId, "members"] });
+      }
     },
     onError: () => {
       if (fileInputRef.current) fileInputRef.current.value = "";

@@ -125,6 +125,8 @@ export default function MembersPage() {
   const { data: members, isLoading } = useQuery<User[]>({
     queryKey: ["/api/organizations", orgId, "members"],
     enabled: !!orgId,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const filtered = useMemo(() => {
