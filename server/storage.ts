@@ -71,6 +71,7 @@ export interface IStorage {
   getOrganizationByInviteCode(inviteCode: string): Promise<Organization | undefined>;
   createJoinRequest(data: InsertJoinRequest): Promise<JoinRequest>;
   getJoinRequestsByOrganization(orgId: string): Promise<JoinRequest[]>;
+  getJoinRequestsByUser(userId: string): Promise<JoinRequest[]>;
   getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined>;
   getJoinRequest(id: string): Promise<JoinRequest | undefined>;
   updateJoinRequest(id: string, data: Partial<JoinRequest>): Promise<JoinRequest | undefined>;
@@ -362,6 +363,10 @@ export class DatabaseStorage implements IStorage {
 
   async getJoinRequestsByOrganization(orgId: string): Promise<JoinRequest[]> {
     return db.select().from(joinRequests).where(eq(joinRequests.organizationId, orgId)).orderBy(desc(joinRequests.requestedAt));
+  }
+
+  async getJoinRequestsByUser(userId: string): Promise<JoinRequest[]> {
+    return db.select().from(joinRequests).where(eq(joinRequests.userId, userId)).orderBy(desc(joinRequests.requestedAt));
   }
 
   async getJoinRequestByUserAndOrg(userId: string, orgId: string): Promise<JoinRequest | undefined> {

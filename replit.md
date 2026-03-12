@@ -26,7 +26,7 @@ I prefer iterative development with a focus on clear, maintainable code. Please 
 -   **Schema**: Includes tables for organizations, users, posts, comments, events, messages, donations, user organizations, join requests, support tickets, and user activity logs.
 
 **Core Features & Design Patterns**:
--   **Multi-tenancy**: Organizations have custom branding and invite-based membership. Enterprise organizations can have child chapters with rollup analytics.
+-   **Multi-tenancy**: Organizations have custom branding and invite-based membership. Logged-in users without an org see a "Join Organization" screen where they can paste an invite code/link to submit a join request. Invite links for already-logged-in users auto-submit the request. Enterprise organizations can have child chapters with rollup analytics.
 -   **Role-Based Access**: `super_admin`, `admin`, and `contributor` roles manage application permissions.
 -   **Tier System**: Three pricing tiers (Basic, Professional, Enterprise) enforce feature gating on both frontend and backend. Organizations have a `billingInterval` field (monthly/annual) with 25% annual discount. Landing page shows monthly/annual toggle on pricing. Super admins can set billing interval per org.
 -   **Transactional Emails**: Integrated email service for welcome, password reset, and donation receipts.

@@ -1,14 +1,15 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Heart, MessageCircle, Send, Image as ImageIcon, Smile, X, Trash2, AlertTriangle } from "lucide-react";
+import { Heart, MessageCircle, Send, Image as ImageIcon, Smile, X, Trash2, AlertTriangle, Clock, CheckCircle2, XCircle, Link as LinkIcon } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTierAccess } from "@/hooks/use-tier";
 import { apiRequest, apiUpload, queryClient } from "@/lib/queryClient";
@@ -167,6 +168,128 @@ function PostCard({ post, members }: { post: Post; members: User[] }) {
   );
 }
 
+function JoinOrganizationView() {
+  const searchString = window.location.search;
+  const urlInviteCode = new URLSearchParams(searchString).get("invite") || "";
+  const [inviteCode, setInviteCode] = useState(urlInviteCode);
+  const [autoSubmitted, setAutoSubmitted] = useState(false);
+  const { toast } = useToast();
+
+  const { data: pendingRequests, isLoading: loadingRequests } = useQuery<any[]>({
+    queryKey: ["/api/my-join-requests"],
+  });
+
+  const joinMutation = useMutation({
+    mutationFn: async (code: string) => {
+      const res = await apiRequest("POST", "/api/organizations/join", { inviteCode: code });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Request Submitted", description: `Your request to join ${data.orgName} has been sent. An admin will review it shortly.` });
+      setInviteCode("");
+      queryClient.invalidateQueries({ queryKey: ["/api/my-join-requests"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  useEffect(() => {
+    if (urlInviteCode && !autoSubmitted) {
+      setAutoSubmitted(true);
+      joinMutation.mutate(urlInviteCode);
+    }
+  }, [urlInviteCode]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = inviteCode.trim();
+    if (!code) return;
+    const match = code.match(/invite\/([a-f0-9]+)/i);
+    joinMutation.mutate(match ? match[1] : code);
+  };
+
+  const pendingCount = (pendingRequests || []).filter((r: any) => r.status === "pending").length;
+
+  return (
+    <div className="max-w-lg mx-auto p-6 space-y-6">
+      <div className="text-center space-y-2">
+        <LinkIcon className="w-12 h-12 mx-auto text-muted-foreground" />
+        <h2 className="text-2xl font-bold" data-testid="text-join-title">Join an Organization</h2>
+        <p className="text-muted-foreground">
+          Enter an invite code or paste an invite link to request to join an organization.
+        </p>
+      </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <form onSubmit={handleSubmit} className="flex gap-2">
+            <Input
+              placeholder="Paste invite link or code..."
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              data-testid="input-invite-code"
+            />
+            <Button type="submit" disabled={!inviteCode.trim() || joinMutation.isPending} data-testid="button-join-org">
+              {joinMutation.isPending ? "Submitting..." : "Join"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {loadingRequests ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : (pendingRequests || []).length > 0 ? (
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium text-muted-foreground">Your Requests</h3>
+          {(pendingRequests || []).map((req: any) => (
+            <Card key={req.id}>
+              <CardContent className="py-3 px-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  {req.organizationLogo ? (
+                    <Avatar className="w-8 h-8">
+                      <AvatarImage src={req.organizationLogo} />
+                      <AvatarFallback>{req.organizationName?.[0]}</AvatarFallback>
+                    </Avatar>
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium">
+                      {req.organizationName?.[0]}
+                    </div>
+                  )}
+                  <span className="font-medium" data-testid={`text-request-org-${req.id}`}>{req.organizationName}</span>
+                </div>
+                {req.status === "pending" && (
+                  <Badge variant="outline" className="gap-1" data-testid={`badge-request-pending-${req.id}`}>
+                    <Clock className="w-3 h-3" /> Pending
+                  </Badge>
+                )}
+                {req.status === "approved" && (
+                  <Badge variant="default" className="gap-1 bg-green-600" data-testid={`badge-request-approved-${req.id}`}>
+                    <CheckCircle2 className="w-3 h-3" /> Approved
+                  </Badge>
+                )}
+                {req.status === "rejected" && (
+                  <Badge variant="destructive" className="gap-1" data-testid={`badge-request-rejected-${req.id}`}>
+                    <XCircle className="w-3 h-3" /> Rejected
+                  </Badge>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+          {pendingCount > 0 && (
+            <p className="text-sm text-muted-foreground text-center">
+              Your request{pendingCount > 1 ? "s are" : " is"} awaiting admin approval.
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function FeedPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -274,12 +397,7 @@ export default function FeedPage() {
   );
 
   if (!orgId) {
-    return (
-      <div className="max-w-2xl mx-auto p-6 text-center">
-        <h2 className="text-xl font-semibold mb-2">No Organization</h2>
-        <p className="text-muted-foreground">Please join an organization to see the feed.</p>
-      </div>
-    );
+    return <JoinOrganizationView />;
   }
 
   return (

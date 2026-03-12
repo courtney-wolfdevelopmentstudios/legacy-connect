@@ -112,6 +112,11 @@ function AppRouter() {
   }
 
   if (isAuthenticated && isPublicRoute) {
+    const searchStr = window.location.search;
+    const inviteParam = new URLSearchParams(searchStr).get("invite");
+    if (inviteParam) {
+      return <Redirect to={`/feed?invite=${encodeURIComponent(inviteParam)}`} />;
+    }
     return <Redirect to="/feed" />;
   }
 

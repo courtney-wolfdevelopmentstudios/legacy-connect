@@ -230,6 +230,57 @@ export async function registerRoutes(
     res.json({ id: org.id, name: org.name, description: org.description, logo: org.logo });
   });
 
+  app.post("/api/organizations/join", requireAuth, async (req, res) => {
+    const user = req.user!;
+    if (user.organizationId) {
+      return res.status(400).json({ message: "You are already a member of an organization" });
+    }
+    const { inviteCode } = req.body;
+    if (!inviteCode || typeof inviteCode !== "string") {
+      return res.status(400).json({ message: "Invite code is required" });
+    }
+    const org = await storage.getOrganizationByInviteCode(inviteCode.trim());
+    if (!org) return res.status(404).json({ message: "Invalid invite code" });
+
+    const existing = await storage.getJoinRequestByUserAndOrg(user.id, org.id);
+    if (existing) {
+      if (existing.status === "pending") {
+        return res.status(400).json({ message: "You already have a pending request for this organization" });
+      }
+      if (existing.status === "approved") {
+        return res.status(400).json({ message: "You have already been approved for this organization" });
+      }
+    }
+
+    await storage.createJoinRequest({
+      userId: user.id,
+      organizationId: org.id,
+      status: "pending",
+    });
+
+    const orgMembers = await storage.getUsersByOrganization(org.id);
+    const admins = orgMembers.filter(m => m.role === "admin" || m.role === "super_admin");
+    for (const admin of admins) {
+      sendJoinRequestNotification(admin, user, org).catch(() => {});
+    }
+
+    res.status(201).json({ message: "Join request submitted", orgName: org.name });
+  });
+
+  app.get("/api/my-join-requests", requireAuth, async (req, res) => {
+    const user = req.user!;
+    const requests = await storage.getJoinRequestsByUser(user.id);
+    const enriched = await Promise.all(requests.map(async (r) => {
+      const org = await storage.getOrganization(r.organizationId);
+      return {
+        ...r,
+        organizationName: org?.name || "Unknown",
+        organizationLogo: org?.logo || null,
+      };
+    }));
+    res.json(enriched);
+  });
+
   app.post("/api/organizations/:id/regenerate-invite", requireAuth, async (req, res) => {
     const user = req.user!;
     if (user.role !== "admin" && user.role !== "super_admin") {
