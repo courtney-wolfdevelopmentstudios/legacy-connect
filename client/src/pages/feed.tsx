@@ -205,8 +205,16 @@ function JoinOrganizationView() {
     e.preventDefault();
     const code = inviteCode.trim();
     if (!code) return;
-    const match = code.match(/invite\/([a-f0-9]+)/i);
-    joinMutation.mutate(match ? match[1] : code);
+    let extracted = code;
+    try {
+      const url = new URL(code);
+      const param = url.searchParams.get("invite");
+      if (param) extracted = param;
+    } catch {
+      const match = code.match(/[?&]invite=([a-f0-9]+)/i) || code.match(/invite\/([a-f0-9]+)/i);
+      if (match) extracted = match[1];
+    }
+    joinMutation.mutate(extracted);
   };
 
   const pendingCount = (pendingRequests || []).filter((r: any) => r.status === "pending").length;
